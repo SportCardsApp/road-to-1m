@@ -346,7 +346,7 @@ const broadcast = () => streams.forEach(push);
 
 /* ---------- HTTP ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
-const FILES = { '/': 'index.html', '/app.js': 'app.js', '/ui.js': 'ui.js', '/extra.js': 'extra.js', '/style.css': 'style.css', '/display.woff2': 'display.woff2', '/text.woff2': 'text.woff2' };
+const FILES = { '/': 'index.html', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/ui.js': 'ui.js', '/extra.js': 'extra.js', '/style.css': 'style.css', '/display.woff2': 'display.woff2', '/text.woff2': 'text.woff2' };
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

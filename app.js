@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const fmt = n => Math.round(n).toLocaleString('fr-FR');
+const fmt = n => Math.round(n).toLocaleString(LOCALE);
 const el = node;
 
 let me = null, resetAt = 0;
@@ -485,7 +485,7 @@ async function loadFame() {
       s.append(el('b', '', f ? f.name : 'Libre'), el('small', '', f ? `${fmt(f.bets)} mises, ${dur(f.time)}` : 'à prendre'), el('div', '', String(i + 1)));
       return s;
     }));
-    fillRows('#fame', fame.map(f => [f.name, new Date(f.at).toLocaleDateString('fr-FR'), dur(f.time), fmt(f.bets), f.game]), 'Personne n’a encore atteint le million. La première place est libre.', 5);
+    fillRows('#fame', fame.map(f => [f.name, new Date(f.at).toLocaleDateString(LOCALE), dur(f.time), fmt(f.bets), f.game]), 'Personne n’a encore atteint le million. La première place est libre.', 5);
     fillRows('#today', today.map(p => [p.name, fmt(p.best), fmt(p.bankroll), fmt(p.bets)]), 'Aucune mise aujourd’hui.', 4);
   } catch (e) { toast(e.message); }
 }

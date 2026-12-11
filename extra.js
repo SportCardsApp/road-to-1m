@@ -222,7 +222,7 @@ $$('[data-hilo]').forEach(b => b.onclick = () => hCall('casino/hilo/play', { cho
 /* ---------- Trading ---------- */
 const xCanvas = $('#x-canvas'), xc = xCanvas.getContext('2d');
 let xPosition = null, xSeenLiquidation = null, xBusy = false;
-const price = v => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const price = v => v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function drawChart(history, pos) {
   const w = 800, h = 300;
@@ -246,7 +246,7 @@ function drawChart(history, pos) {
     xc.beginPath(); xc.moveTo(0, at); xc.lineTo(w, at); xc.stroke();
     xc.setLineDash([]);
     xc.font = 'bold 15px system-ui';
-    xc.fillText(`${label} ${price(v)}`, 8, at < 20 ? at + 17 : at - 6);
+    xc.fillText(`${tr(label)} ${price(v)}`, 8, at < 20 ? at + 17 : at - 6);
   }
 }
 

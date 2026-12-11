@@ -1,5 +1,7 @@
 # Road to 1M
 
+Version anglaise : bouton EN en haut, ou `?lang=en` dans l’adresse.
+
 Casino à jetons fictifs (100 000 → 1 000 000) et poker Texas Hold'em en ligne.
 
 ## Lancer sur ton PC

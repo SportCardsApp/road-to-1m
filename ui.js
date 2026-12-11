@@ -13,7 +13,7 @@ function node(tag, cls, text) {
 
 /* ---------- Chiffres roulants ---------- */
 function roll(host, value) {
-  const text = Math.round(value).toLocaleString('fr-FR');
+  const text = Math.round(value).toLocaleString(LOCALE);
   const old = Number(host.dataset.value ?? value);
   host.dataset.value = value;
   host.setAttribute('aria-label', text);
