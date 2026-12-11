@@ -118,6 +118,7 @@ C'est parti|Let's go
 Nouvelle manche : 100 000 jetons|New round: 100,000 chips
 Sabot de 6 jeux|6-deck shoe
 Sabot remélangé|Shoe reshuffled
+Clique, ou maintiens pour une pluie|Click, or hold for a ball rain
 Million atteint. Ton nom est au hall of fame. Nouvelle partie après le compte à rebours.|One million reached. Your name is in the hall of fame. New game after the countdown.
 Tout perdu. Nouvelle bankroll après le compte à rebours.|Busted. New bankroll after the countdown.
 Mise rendue|Bet returned

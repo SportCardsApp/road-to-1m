@@ -62,7 +62,7 @@ let pTables = null, ROWS = 12, GAP = 37;
 const pegX = (row, i) => 260 + (i - row / 2) * GAP;
 const pegY = row => 24 + row * (372 / ROWS);
 
-function drawPlinko(ball, slot) {
+function drawPlinko(dots = [], lit = new Set()) {
   pc.clearRect(0, 0, 520, 440);
   pc.fillStyle = '#f7f1e1';
   for (let r = 1; r <= ROWS; r++)
@@ -72,16 +72,17 @@ function drawPlinko(ball, slot) {
   pc.textAlign = 'center';
   mults.forEach((m, i) => {
     const x = pegX(ROWS, i);
-    pc.fillStyle = i === slot ? '#f7f1e1' : m >= 4 ? '#e5383b' : m >= 1 ? '#ffc43d' : '#4d7ea8';
+    pc.fillStyle = lit.has(i) ? '#f7f1e1' : m >= 4 ? '#e5383b' : m >= 1 ? '#ffc43d' : '#4d7ea8';
     pc.fillRect(x - GAP / 2 + 1, 412, GAP - 2, 24);
     pc.fillStyle = '#10151c';
     pc.fillText(GAP < 34 ? String(m) : `×${m}`, x, 428);
   });
-  if (!ball) return;
   pc.fillStyle = '#ffc43d';
-  pc.beginPath();
-  pc.arc(ball[0], ball[1], ROWS > 13 ? 7 : 9, 0, 7);
-  pc.fill();
+  for (const [x, y] of dots) {
+    pc.beginPath();
+    pc.arc(x, y, ROWS > 13 ? 7 : 9, 0, 7);
+    pc.fill();
+  }
 }
 
 function setBoard() {
@@ -93,40 +94,82 @@ for (let n = 8; n <= 16; n++) $('#p-rows').append(new Option(String(n), n));
 $('#p-rows').value = 12;
 $('#p-rows').onchange = $('#p-risk').onchange = setBoard;
 
-function fall(path, slot) {
+// Autant de billes qu'on veut : une seule boucle les anime toutes.
+const balls = [], flashes = new Map();
+let queued = 0, looping = false, line = Promise.resolve(), holding = 0, lastRain = 0;
+const PER = 150;
+const lockBoard = () => $('#p-rows').disabled = $('#p-risk').disabled = !!(queued || balls.length);
+
+function launch(r) {
   // Points de passage : départ, un rebond par rangée, puis la case.
-  const points = [[260, 4]];
+  const dx = Math.random() * 6 - 3;
+  const points = [[260 + dx, 4]];
   let right = 0;
-  path.forEach((bit, r) => { points.push([pegX(r, right), pegY(r) - 11]); right += bit; });
-  points.push([pegX(ROWS, slot), 405]);
-  const began = performance.now(), per = 150;
-  return new Promise(done => {
-    const frame = now => {
-      const t = Math.max(0, (now - began) / per), i = Math.min(points.length - 2, Math.floor(t)), k = Math.min(1, t - i);
-      const [ax, ay] = points[i], [bx, by] = points[i + 1];
-      if (t < points.length - 1) {
-        drawPlinko([ax + (bx - ax) * k, ay + (by - ay) * k * k - Math.sin(k * Math.PI) * 9]);
-        requestAnimationFrame(frame);
-      } else { drawPlinko([bx, by], slot); done(); }
-    };
-    requestAnimationFrame(frame);
+  r.path.forEach((bit, row) => { points.push([pegX(row, right) + dx, pegY(row) - 11]); right += bit; });
+  points.push([pegX(ROWS, r.slot), 405]);
+  balls.push({ ...r, points, began: performance.now() });
+  if (!looping) { looping = true; requestAnimationFrame(animate); }
+}
+
+function land(b, now) {
+  flashes.set(b.slot, now + 300);
+  unlanded -= b.payout;
+  paintBank();
+  const [text, cls] = outcome(b.payout, b.stake);
+  say('#p-result', `×${b.mult} : ${text}`, cls);
+  if (b.mult >= 11 && now - lastRain > 2000) { lastRain = now; chipRain(); }
+}
+
+function animate(now) {
+  const dots = [];
+  for (let n = balls.length - 1; n >= 0; n--) {
+    const b = balls[n], t = Math.max(0, (now - b.began) / PER), i = Math.floor(t);
+    if (i >= b.points.length - 1) { balls.splice(n, 1); land(b, now); continue; }
+    const k = t - i, [ax, ay] = b.points[i], [bx, by] = b.points[i + 1];
+    dots.push([ax + (bx - ax) * k, ay + (by - ay) * k * k - Math.sin(k * Math.PI) * 9]);
+  }
+  for (const [slot, until] of flashes) if (now > until) flashes.delete(slot);
+  drawPlinko(dots, new Set(flashes.keys()));
+  looping = !!(balls.length || flashes.size);
+  if (looping) requestAnimationFrame(animate);
+  else lockBoard();
+}
+
+function drop() {
+  const bet = { amount: amount(), rows: ROWS, risk: $('#p-risk').value };
+  queued++;
+  lockBoard();
+  // Les mises partent l'une après l'autre pour que la bankroll reste dans l'ordre.
+  line = line.then(async () => {
+    try {
+      const d = await api('casino/plinko', bet);
+      if (d.me.round < me.round) return;
+      unlanded += d.result.payout;
+      setMe(d.me);
+      launch(d.result);
+    } catch (e) {
+      stopHolding();
+      toast(e.message);
+    } finally {
+      queued--;
+      lockBoard();
+    }
   });
 }
 
-$('#p-drop').onclick = async () => {
-  const controls = [$('#p-drop'), $('#p-rows'), $('#p-risk')];
-  controls.forEach(c => c.disabled = true);
-  const d = await call('casino/plinko', { amount: amount(), rows: ROWS, risk: $('#p-risk').value }, { deferred: true });
-  if (d) {
-    say('#p-result', '');
-    await fall(d.result.path, d.result.slot);
-    const r = d.result;
-    say('#p-result', `×${r.mult} : ${outcome(r.payout, r.stake)[0]}`, outcome(r.payout, r.stake)[1]);
-    if (r.mult >= 11) chipRain();
-    d.apply();
-  }
-  controls.forEach(c => c.disabled = false);
+function stopHolding() { clearInterval(holding); holding = 0; }
+const dropButton = $('#p-drop');
+dropButton.onpointerdown = e => {
+  if (e.button) return;
+  stopHolding();
+  drop();
+  holding = setInterval(() => { if (queued < 3) drop(); }, 140);
 };
+dropButton.onpointerup = dropButton.onpointerleave = dropButton.onpointercancel = stopHolding;
+dropButton.oncontextmenu = e => e.preventDefault();
+// Clavier (Entrée, Espace) : un clic sans pointeur.
+dropButton.onclick = e => { if (!e.detail) drop(); };
+window.addEventListener('blur', stopHolding);
 
 /* ---------- Pile ou face ---------- */
 let turns = 0;
@@ -304,6 +347,12 @@ $('#x-close').onclick = async () => {
 
 /* ---------- Nouvelle manche ---------- */
 window.onRound = () => {
+  stopHolding();
+  balls.length = 0;
+  unlanded = 0;
+  flashes.clear();
+  lockBoard();
+  drawPlinko();
   flight = null;
   flightControls(false);
   $('#c-mult').textContent = '×1.00';

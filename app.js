@@ -4,7 +4,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 const fmt = n => Math.round(n).toLocaleString(LOCALE);
 const el = node;
 
-let me = null, resetAt = 0;
+// unlanded : gains des billes de Plinko encore en l'air, pas encore affichés.
+let me = null, resetAt = 0, unlanded = 0;
 const sid = (() => {
   const fresh = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   try {
@@ -52,6 +53,14 @@ for (let i = 0; i < 20; i++) {
   $('#track').append(c);
 }
 
+function paintBank() {
+  const shown = me.bankroll - unlanded;
+  roll($('#bankroll'), shown);
+  // Échelle logarithmique : chaque x10 vaut la moitié de la route.
+  const progress = Math.max(0, Math.min(1, Math.log10(Math.max(shown, 1) / me.start) / Math.log10(me.goal / me.start)));
+  $$('#track i').forEach((c, i) => c.classList.toggle('on', i < Math.floor(progress * 20 + 1e-9)));
+}
+
 let celebrated = false;
 function setMe(m) {
   // Réponse partie avant une remise à zéro : on l'ignore.
@@ -62,11 +71,8 @@ function setMe(m) {
   resetAt = m.resetIn === null ? 0 : Date.now() + m.resetIn;
   showClock();
   $('#pseudo').textContent = m.name;
-  roll($('#bankroll'), m.bankroll);
   roll($('#poker-chips'), m.poker);
-  // Échelle logarithmique : chaque x10 vaut la moitié de la route.
-  const progress = Math.max(0, Math.min(1, Math.log10(Math.max(m.bankroll, 1) / m.start) / Math.log10(m.goal / m.start)));
-  $$('#track i').forEach((c, i) => c.classList.toggle('on', i < Math.floor(progress * 20 + 1e-9)));
+  paintBank();
   if (m.won && !celebrated) chipRain();
   celebrated = m.won;
   const busy = m.active.mines || m.active.blackjack || m.active.crash;
