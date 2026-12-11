@@ -1,6 +1,6 @@
 # Road to 1M
 
-Casino à jetons fictifs (10 000 → 1 000 000) et poker Texas Hold'em en ligne.
+Casino à jetons fictifs (100 000 → 1 000 000) et poker Texas Hold'em en ligne.
 
 ## Lancer sur ton PC
 Il faut Node.js 20 ou plus. Aucune installation de paquets.
@@ -10,7 +10,7 @@ Il faut Node.js 20 ou plus. Aucune installation de paquets.
 Puis ouvre http://localhost:3000
 
 ## Règles
-- Une bankroll casino (10 000) et 100 000 jetons poker par adresse IP, remis à zéro 24 h après la première visite.
+- Par adresse IP : une bankroll casino (100 000) remise à zéro toutes les 10 minutes, et 100 000 jetons poker par jour.
 - Deux personnes sur le même Wi-Fi partagent donc la bankroll, le pseudo et les jetons poker.
 - Poker : tables publiques de 6, placement au hasard, blindes 500/1 000.
 

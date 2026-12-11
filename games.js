@@ -205,3 +205,149 @@ module.exports = {
   crashStart, crashSettle, crashMultAt, crashPointFrom, CRASH_RATE,
   bjStart, bjAction, bjView, handValue, card, RANKS, SUITS,
 };
+
+/* ---------- Plinko (12 rangées, retour ~99 %) ---------- */
+const PLINKO = [33, 11, 4, 2, 1.1, 0.6, 0.3, 0.6, 1.1, 2, 4, 11, 33];
+function plinko(amount, bankroll, bit = () => randomInt(2)) {
+  checkBet(amount, bankroll);
+  const path = Array.from({ length: PLINKO.length - 1 }, () => bit());
+  const slot = path.reduce((a, b) => a + b, 0);
+  return { stake: amount, path, slot, mult: PLINKO[slot], payout: Math.floor(amount * PLINKO[slot]) };
+}
+
+/* ---------- Pile ou face (paie 1,96) ---------- */
+function coinFlip(amount, choice, bankroll, bit = () => randomInt(2)) {
+  checkBet(amount, bankroll);
+  if (choice !== 'pile' && choice !== 'face') throw new GameError('Choisis pile ou face');
+  const side = bit() ? 'face' : 'pile';
+  return { stake: amount, side, payout: side === choice ? Math.floor(amount * 1.96) : 0 };
+}
+
+/* ---------- Le poulet qui traverse ---------- */
+const CHICKEN = { facile: 0.9, moyen: 0.8, difficile: 0.65 }; // chance de passer chaque voie
+const LANES = 10;
+const chickenMult = (level, n) => (n ? Math.floor((0.96 / CHICKEN[level] ** n) * 100) / 100 : 1);
+const chickenTable = () => Object.fromEntries(Object.keys(CHICKEN).map(k => [k, Array.from({ length: LANES }, (_, i) => chickenMult(k, i + 1))]));
+
+function chickenStart(amount, level, bankroll) {
+  checkBet(amount, bankroll);
+  if (!Object.hasOwn(CHICKEN, level)) throw new GameError('Difficulté inconnue');
+  return { bet: amount, level, step: 0 };
+}
+const chickenView = (g, extra = {}) => ({ bet: g.bet, level: g.level, step: g.step, mult: chickenMult(g.level, g.step), over: false, ...extra });
+function chickenCashout(g) {
+  if (!g.step) throw new GameError('Traverse au moins une voie');
+  return Math.floor(g.bet * chickenMult(g.level, g.step));
+}
+// Renvoie { over, payout, dead }
+function chickenStep(g, u = rand()) {
+  if (u >= CHICKEN[g.level]) return { over: true, payout: 0, dead: true };
+  g.step++;
+  if (g.step === LANES) return { over: true, payout: chickenCashout(g), dead: false };
+  return { over: false, payout: 0, dead: false };
+}
+
+/* ---------- Futures sur un BTC fictif ---------- */
+// Marche aléatoire sans tendance, sans aucun lien avec le vrai bitcoin.
+function createMarket(start = 100000) {
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  const m = { price: start, history: [start] };
+  m.step = () => {
+    m.price = Math.round(m.price * (1 + 0.00015 * gauss()) * 100) / 100;
+    m.history.push(m.price);
+    if (m.history.length > 160) m.history.shift();
+  };
+  for (let i = 0; i < 159; i++) m.step();
+  return m;
+}
+function futuresOpen(amount, side, lev, bankroll, price) {
+  checkBet(amount, bankroll);
+  if (side !== 'long' && side !== 'short') throw new GameError('Long ou short ?');
+  if (!Number.isInteger(lev) || lev < 1 || lev > 1000) throw new GameError('Levier entre 1 et 1000');
+  return { bet: amount, side, lev, entry: price };
+}
+const futuresEquity = (g, price) => Math.floor(g.bet * (1 + (g.side === 'long' ? 1 : -1) * g.lev * (price / g.entry - 1)) + 1e-6);
+// Liquidé quand il ne reste plus que 10 % de la mise.
+const futuresLiquidated = (g, price) => futuresEquity(g, price) <= g.bet * 0.1;
+const futuresView = (g, price) => ({
+  ...g, equity: Math.max(0, futuresEquity(g, price)),
+  liq: g.entry * (1 - ((g.side === 'long' ? 1 : -1) * 0.9) / g.lev),
+});
+
+Object.assign(module.exports, {
+  PLINKO, plinko, coinFlip, chickenTable, chickenStart, chickenStep, chickenCashout, chickenView,
+  createMarket, futuresOpen, futuresEquity, futuresLiquidated, futuresView,
+});
+
+/* ---------- Keno : 40 numéros, 10 tirés, 1 à 10 choix (barèmes de Stake Originals) ---------- */
+// Ligne n = multiplicateur pour 0, 1, … n numéros trouvés avec n choix.
+const rows = s => s.split('|').map(r => r.trim().split(/\s+/).map(Number));
+const KENO = {
+  classique: rows(`0 3.96 | 0 1.9 4.5 | 0 1 3.1 10.4 | 0 .8 1.8 5 22.5 | 0 .25 1.4 4.1 16.5 36 | 0 0 1 3.68 7 16.5 40 | 0 0 .47 3 4.5 14 31 60 |
+    0 0 0 2.2 4 13 22 55 70 | 0 0 0 1.55 3 8 15 44 60 85 | 0 0 0 1.4 2.25 4.5 8 17 50 80 100`),
+  faible: rows(`.7 1.85 | 0 2 3.8 | 0 1.1 1.38 26 | 0 0 2.2 7.9 90 | 0 0 1.5 4.2 13 300 | 0 0 1.1 2 6.2 100 700 | 0 0 1.1 1.6 3.5 15 225 700 |
+    0 0 1.1 1.5 2 5.5 39 100 800 | 0 0 1.1 1.3 1.7 2.5 7.5 50 250 1000 | 0 0 1.1 1.2 1.3 1.8 3.5 13 50 250 1000`),
+  moyen: rows(`.4 2.75 | 0 1.8 5.1 | 0 0 2.8 50 | 0 0 1.7 10 100 | 0 0 1.4 4 14 390 | 0 0 0 3 9 180 710 | 0 0 0 2 7 30 400 800 |
+    0 0 0 2 4 11 67 400 900 | 0 0 0 2 2.5 5 15 100 500 1000 | 0 0 0 1.6 2 4 7 26 100 500 1000`),
+  eleve: rows(`0 3.96 | 0 0 17.1 | 0 0 0 81.5 | 0 0 0 10 259 | 0 0 0 4.5 48 450 | 0 0 0 0 11 350 710 | 0 0 0 0 7 90 400 800 |
+    0 0 0 0 5 20 270 600 900 | 0 0 0 0 4 11 56 500 800 1000 | 0 0 0 0 3.5 8 13 63 500 800 1000`),
+};
+
+function keno(amount, picks, risk, bankroll, rnd = randomInt) {
+  checkBet(amount, bankroll);
+  if (!Object.hasOwn(KENO, risk)) throw new GameError('Risque inconnu');
+  if (!Array.isArray(picks) || picks.length < 1 || picks.length > 10 || new Set(picks).size !== picks.length
+    || !picks.every(n => Number.isInteger(n) && n >= 1 && n <= 40)) throw new GameError('Choisis de 1 à 10 numéros');
+  const pool = Array.from({ length: 40 }, (_, i) => i + 1);
+  const drawn = Array.from({ length: 10 }, () => pool.splice(rnd(pool.length), 1)[0]);
+  const hits = picks.filter(n => drawn.includes(n)).length;
+  const mult = KENO[risk][picks.length - 1][hits];
+  return { stake: amount, drawn, hits, mult, payout: Math.floor(amount * mult + 1e-6) };
+}
+
+/* ---------- Hi-Lo : as le plus bas, roi le plus haut, paquet infini, 99 % de retour ---------- */
+const hiloDraw = () => ({ v: randomInt(13) + 1, s: SUITS[randomInt(4)] });
+
+function hiloOptions(v) {
+  const high = v === 1 ? { label: 'Plus haute', wins: n => n > 1, n: 12 }
+    : v === 13 ? { label: 'Identique', wins: n => n === 13, n: 1 }
+      : { label: 'Plus haute ou égale', wins: n => n >= v, n: 14 - v };
+  const low = v === 13 ? { label: 'Plus basse', wins: n => n < 13, n: 12 }
+    : v === 1 ? { label: 'Identique', wins: n => n === 1, n: 1 }
+      : { label: 'Plus basse ou égale', wins: n => n <= v, n: v };
+  for (const o of [high, low]) { o.chance = o.n / 13; o.mult = 0.99 / o.chance; }
+  return { high, low };
+}
+
+function hiloStart(amount, bankroll, draw = hiloDraw) {
+  checkBet(amount, bankroll);
+  return { bet: amount, card: draw(), mult: 1, wins: 0, skips: 0, history: [] };
+}
+
+function hiloView(g, extra = {}) {
+  const face = c => ({ r: RANKS[c.v - 1], s: c.s });
+  const options = Object.fromEntries(Object.entries(hiloOptions(g.card.v)).map(([k, o]) => [k, { label: o.label, chance: o.chance, mult: o.mult }]));
+  return { bet: g.bet, card: face(g.card), history: g.history.map(face), mult: g.mult, wins: g.wins, skips: g.skips, options, over: false, ...extra };
+}
+
+function hiloCashout(g) {
+  if (!g.wins) throw new GameError('Gagne au moins une carte');
+  return Math.floor(g.bet * g.mult + 1e-6);
+}
+
+// choice : 'high', 'low' ou 'skip'. Renvoie { over, payout }
+function hiloPlay(g, choice, draw = hiloDraw) {
+  if (!['high', 'low', 'skip'].includes(choice)) throw new GameError('Choix inconnu');
+  if (choice === 'skip' && g.skips >= 52) throw new GameError('Plus de cartes à passer');
+  const option = hiloOptions(g.card.v)[choice];
+  const next = draw();
+  g.history = [...g.history, g.card].slice(-8);
+  g.card = next;
+  if (choice === 'skip') { g.skips++; return { over: false, payout: 0 }; }
+  if (!option.wins(next.v)) return { over: true, payout: 0 };
+  g.wins++;
+  g.mult *= option.mult;
+  return { over: false, payout: 0 };
+}
+
+Object.assign(module.exports, { KENO, keno, hiloOptions, hiloStart, hiloPlay, hiloCashout, hiloView });

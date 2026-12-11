@@ -54,13 +54,15 @@ for (let i = 0; i < 20; i++) {
 
 let celebrated = false;
 function setMe(m) {
+  // Nouvelle manche : on vide les parties en cours à l'écran.
+  if (me && m.round !== me.round) { window.onRound?.(); toast('Nouvelle manche : 100 000 jetons'); }
   me = m;
   resetAt = Date.now() + m.resetIn;
   $('#pseudo').textContent = m.name;
   roll($('#bankroll'), m.bankroll);
   roll($('#poker-chips'), m.poker);
   // Échelle logarithmique : chaque x10 vaut la moitié de la route.
-  const progress = Math.max(0, Math.min(1, Math.log10(Math.max(m.bankroll, 1) / m.start) / 2));
+  const progress = Math.max(0, Math.min(1, Math.log10(Math.max(m.bankroll, 1) / m.start) / Math.log10(m.goal / m.start)));
   $$('#track i').forEach((c, i) => c.classList.toggle('on', i < Math.floor(progress * 20 + 1e-9)));
   if (m.won && !celebrated) chipRain();
   celebrated = m.won;
@@ -72,9 +74,20 @@ function setMe(m) {
 setInterval(() => {
   if (!me) return;
   const s = Math.max(0, Math.floor((resetAt - Date.now()) / 1000));
-  $('#reset').textContent = `Reset dans ${Math.floor(s / 3600)} h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
+  const clock = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  $('#reset').textContent = `Reset ${clock}`;
+  $('#timer').textContent = clock;
   if (s === 0) refresh();
 }, 1000);
+
+async function loadOnline() {
+  try {
+    const { online } = await api('online?sid=' + sid);
+    $('#live').textContent = `${online} en ligne`;
+  } catch { /* on réessaie au prochain passage */ }
+}
+loadOnline();
+setInterval(loadOnline, 15000);
 
 async function refresh() {
   try { setMe(await api('me')); } catch (e) { toast(e.message); }
@@ -331,7 +344,7 @@ let stream = null, state = null, turnEnd = 0;
 async function loadLobby() {
   try {
     const l = await api('poker/lobby?sid=' + sid);
-    $('#online').textContent = l.online ? `${l.online} joueur${l.online > 1 ? 's' : ''} aux tables` : 'Personne aux tables pour le moment. Il faut être 2 pour jouer.';
+    $('#online').textContent = l.seated ? `${l.seated} joueur${l.seated > 1 ? 's' : ''} aux tables` : 'Personne aux tables : des robots jouent avec toi.';
     if (l.mine) openTable(l.mine);
     else closeTable();
   } catch (e) { toast(e.message); }

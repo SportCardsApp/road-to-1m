@@ -9,7 +9,9 @@ const store = require('./store');
 
 const { GameError } = G;
 const PORT = Number(process.env.PORT) || 3000;
-const START = 10000, GOAL = 1000000, POKER_DAILY = 100000, DAY = 24 * 3600 * 1000;
+const START = 100000, GOAL = 1000000, POKER_DAILY = 100000, DAY = 24 * 3600 * 1000;
+// La bankroll casino repart à zéro toutes les 10 minutes, les jetons poker chaque jour.
+const RESET = 10 * 60 * 1000;
 // Derrière Render, Cloudflare écrit la vraie IP dans cet en-tête.
 const IP_HEADER = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : '');
 
@@ -26,14 +28,14 @@ function clientIp(req) {
 // On ne garde jamais l'IP en clair, seulement une empreinte.
 const walletId = req => createHmac('sha256', db.salt).update(clientIp(req)).digest('hex').slice(0, 20);
 
-function freshDay(now) {
-  return { start: now, bankroll: START, poker: POKER_DAILY, bets: 0, best: START, won: false, game: {} };
-}
-
 function player(wid, now = Date.now()) {
-  let p = db.players[wid];
-  if (!p || now - p.start >= DAY) {
-    p = db.players[wid] = { name: p?.name || '', ...freshDay(now) };
+  const p = db.players[wid] || (db.players[wid] = { name: '' });
+  if (!p.start || now - p.start >= RESET) {
+    Object.assign(p, { start: now, bankroll: START, bets: 0, best: START, won: false, game: {} });
+    dirty = true;
+  }
+  if (!p.pokerStart || now - p.pokerStart >= DAY) {
+    Object.assign(p, { pokerStart: now, poker: POKER_DAILY });
     dirty = true;
   }
   return p;
@@ -46,10 +48,12 @@ function cleanName(raw) {
 function publicState(p) {
   return {
     name: p.name, bankroll: p.bankroll, poker: p.poker, bets: p.bets, best: p.best, won: p.won,
-    resetIn: Math.max(0, p.start + DAY - Date.now()), goal: GOAL, start: START,
+    resetIn: Math.max(0, p.start + RESET - Date.now()), round: p.start, goal: GOAL, start: START,
     active: {
       mines: p.game.mines ? G.minesView(p.game.mines) : null,
       blackjack: p.game.blackjack ? G.bjView(p.game.blackjack) : null,
+      hilo: p.game.hilo ? G.hiloView(p.game.hilo) : null,
+      chicken: p.game.chicken ? G.chickenView(p.game.chicken) : null,
       crash: p.game.crash ? { bet: p.game.crash.bet, auto: p.game.crash.auto, elapsed: Date.now() - p.game.crash.start } : null,
     },
   };
@@ -88,7 +92,97 @@ function settleCrash(p, cashout) {
 }
 
 /* ---------- Casino ---------- */
+const market = G.createMarket();
+
+function liquidations() {
+  const now = Date.now();
+  for (const p of Object.values(db.players)) {
+    const g = p.game?.futures;
+    if (!g || now - p.start >= RESET || !G.futuresLiquidated(g, market.price)) continue;
+    delete p.game.futures;
+    p.game.liquidated = { at: now, bet: g.bet };
+    dirty = true;
+  }
+}
+
 const casino = {
+  plinko(p, b) {
+    const r = G.plinko(b.amount, p.bankroll);
+    stake(p, r.stake); credit(p, r.payout, 'Plinko');
+    return r;
+  },
+  keno(p, b) {
+    const r = G.keno(b.amount, b.picks, b.risk, p.bankroll);
+    stake(p, r.stake); credit(p, r.payout, 'Keno');
+    return r;
+  },
+  'hilo/start'(p, b) {
+    if (p.game.hilo) throw new GameError('Partie déjà en cours');
+    const g = G.hiloStart(b.amount, p.bankroll);
+    stake(p, g.bet); p.game.hilo = g;
+    return G.hiloView(g);
+  },
+  'hilo/play'(p, b) {
+    const g = p.game.hilo;
+    if (!g) throw new GameError('Aucune partie en cours');
+    const r = G.hiloPlay(g, b.choice);
+    dirty = true;
+    if (!r.over) return G.hiloView(g);
+    delete p.game.hilo;
+    return G.hiloView(g, r);
+  },
+  'hilo/cashout'(p) {
+    const g = p.game.hilo;
+    if (!g) throw new GameError('Aucune partie en cours');
+    const payout = G.hiloCashout(g);
+    delete p.game.hilo;
+    credit(p, payout, 'Hi-Lo');
+    return G.hiloView(g, { over: true, payout });
+  },
+  coin(p, b) {
+    const r = G.coinFlip(b.amount, b.choice, p.bankroll);
+    stake(p, r.stake); credit(p, r.payout, 'Pile ou face');
+    return r;
+  },
+  'chicken/start'(p, b) {
+    if (p.game.chicken) throw new GameError('Partie déjà en cours');
+    const g = G.chickenStart(b.amount, b.level, p.bankroll);
+    stake(p, g.bet); p.game.chicken = g;
+    return G.chickenView(g);
+  },
+  'chicken/step'(p) {
+    const g = p.game.chicken;
+    if (!g) throw new GameError('Aucune partie en cours');
+    const r = G.chickenStep(g);
+    dirty = true;
+    if (!r.over) return G.chickenView(g);
+    delete p.game.chicken;
+    if (r.payout) credit(p, r.payout, 'Poulet');
+    return G.chickenView(g, r);
+  },
+  'chicken/cashout'(p) {
+    const g = p.game.chicken;
+    if (!g) throw new GameError('Aucune partie en cours');
+    const payout = G.chickenCashout(g);
+    delete p.game.chicken;
+    credit(p, payout, 'Poulet');
+    return G.chickenView(g, { over: true, payout });
+  },
+  'futures/open'(p, b) {
+    if (p.game.futures) throw new GameError('Position déjà ouverte');
+    const g = G.futuresOpen(b.amount, b.side, b.lev, p.bankroll, market.price);
+    stake(p, g.bet); p.game.futures = g;
+    return G.futuresView(g, market.price);
+  },
+  'futures/close'(p) {
+    liquidations();
+    const g = p.game.futures;
+    if (!g) throw new GameError('Aucune position ouverte');
+    const payout = Math.max(0, G.futuresEquity(g, market.price));
+    delete p.game.futures;
+    credit(p, payout, 'Trading BTC');
+    return { payout, bet: g.bet };
+  },
   roulette(p, b) {
     const r = G.roulette(b.bets, p.bankroll);
     stake(p, r.stake); credit(p, r.payout, 'Roulette');
@@ -159,21 +253,31 @@ const casino = {
 
 /* ---------- Poker ---------- */
 const hooks = {
-  stale: s => player(s.wid).start !== s.epoch,
+  stale: s => !s.bot && player(s.wid).pokerStart !== s.epoch,
   cashOut(s) {
+    if (s.bot) return;
     const p = player(s.wid);
     // Les jetons d'une journée expirée disparaissent avec elle.
-    if (p.start === s.epoch) { p.poker += s.stack; dirty = true; }
+    if (p.pokerStart === s.epoch) { p.poker += s.stack; dirty = true; }
     s.stack = 0;
   },
 };
 
 function addTable(id, name) {
-  const t = new P.Table({ id, name }, hooks);
+  const t = new P.Table({ id, name, bots: true }, hooks);
   tables.set(id, t);
   return t;
 }
 for (let n = 1; n <= 3; n++) addTable('t' + n, `Table ${n}`);
+
+// Joueurs en ligne : les navigateurs vus depuis 70 s (les robots ne comptent pas).
+const visitors = new Map();
+function online(sid) {
+  const now = Date.now();
+  if (sid && (visitors.has(sid) || visitors.size < 5000)) visitors.set(sid, now);
+  for (const [id, seen] of visitors) if (now - seen > 70000) visitors.delete(id);
+  return visitors.size;
+}
 
 const seatedAt = sid => [...tables.values()].find(t => t.find(sid) >= 0);
 const validSid = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
@@ -181,7 +285,7 @@ const validSid = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
 function lobby(sid) {
   const all = [...tables.values()];
   return {
-    online: all.reduce((a, t) => a + t.players().length, 0),
+    seated: all.reduce((a, t) => a + t.humans(), 0),
     mine: seatedAt(sid)?.id || null,
     blinds: [P.SB, P.BB], minBuy: P.MIN_BUY, maxBuy: P.MAX_BUY,
   };
@@ -190,7 +294,7 @@ function lobby(sid) {
 // Table au hasard, en priorité là où il y a déjà du monde. Toutes pleines : on en ouvre une.
 function randomTable() {
   const open = [...tables.values()].filter(t => t.players().length < P.SEATS);
-  const busy = open.filter(t => t.players().length);
+  const busy = open.filter(t => t.humans());
   const pool = busy.length ? busy : open;
   if (pool.length) return pool[randomInt(pool.length)];
   if (tables.size >= 40) throw new GameError('Toutes les tables sont complètes');
@@ -208,7 +312,8 @@ function joinTable(t, wid, p, b) {
   // Deux joueurs avec le même pseudo à la table : on numérote.
   let name = p.name;
   for (let i = 2; t.players().some(s => s.name === name); i++) name = `${p.name.slice(0, 13)} ${i}`;
-  t.sit({ sid: b.sid, wid, name, buyIn, epoch: p.start });
+  t.sit({ sid: b.sid, wid, name, buyIn, epoch: p.pokerStart });
+  t.fillBots(Date.now());
   p.poker -= buyIn;
   dirty = true;
 }
@@ -241,7 +346,7 @@ const broadcast = () => streams.forEach(push);
 
 /* ---------- HTTP ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
-const FILES = { '/': 'index.html', '/app.js': 'app.js', '/ui.js': 'ui.js', '/style.css': 'style.css', '/display.woff2': 'display.woff2', '/text.woff2': 'text.woff2' };
+const FILES = { '/': 'index.html', '/app.js': 'app.js', '/ui.js': 'ui.js', '/extra.js': 'extra.js', '/style.css': 'style.css', '/display.woff2': 'display.woff2', '/text.woff2': 'text.woff2' };
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -279,10 +384,23 @@ async function handle(req, res) {
       const crash = settleCrash(p);
       return send(res, 200, { ...publicState(p), lastCrash: crash });
     }
+    if (route === '/api/online') {
+      const sid = url.searchParams.get('sid');
+      return send(res, 200, { online: online(validSid(sid) ? sid : null) });
+    }
+    if (route === '/api/futures') {
+      const p = player(wid);
+      return send(res, 200, {
+        price: market.price, history: market.history,
+        position: p.game.futures ? G.futuresView(p.game.futures, market.price) : null,
+        liquidated: p.game.liquidated || null, me: publicState(p),
+      });
+    }
+    if (route === '/api/games') return send(res, 200, { plinko: G.PLINKO, chicken: G.chickenTable(), keno: G.KENO });
     if (route === '/api/fame') {
       const now = Date.now();
       const today = Object.values(db.players)
-        .filter(p => p.name && p.bets && now - p.start < DAY)
+        .filter(p => p.name && p.bets && now - p.start < RESET)
         .sort((a, b) => b.best - a.best).slice(0, 15)
         .map(p => ({ name: p.name, best: p.best, bankroll: p.bankroll, bets: p.bets }));
       return send(res, 200, { fame: db.fame.slice(-100).reverse(), today });
@@ -336,6 +454,8 @@ const server = http.createServer((req, res) => {
 /* ---------- Boucles ---------- */
 function tick() {
   const now = Date.now();
+  market.step();
+  liquidations();
   for (const [id, t] of tables) {
     try { t.tick(now); } catch (e) { console.error(e); }
     if (Number(id.slice(1)) > 3 && !t.players().length && now - t.emptySince > 600000) tables.delete(id);

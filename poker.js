@@ -5,6 +5,8 @@ const { GameError } = require('./games');
 
 const SEATS = 6, SB = 500, BB = 1000, MIN_BUY = 20000, MAX_BUY = 100000;
 const TURN_MS = 30000, PAUSE_MS = 6000;
+const BOT_NAMES = ['Gaston', 'Lulu', 'Marcel', 'Nina', 'Bob', 'Zoé', 'Raoul', 'Mimi'];
+let botCount = 0;
 const SUITS = ['♠', '♥', '♦', '♣'];
 const NAMES = { 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
 const HANDS = ['Carte haute', 'Paire', 'Double paire', 'Brelan', 'Suite', 'Couleur', 'Full', 'Carré', 'Quinte flush'];
@@ -74,10 +76,26 @@ function buildPots(players) {
   return pots;
 }
 
+// Force approximative (0 à 1) de la main d'un robot. Il ne voit que ses cartes et le tableau.
+function strength(hole, board) {
+  const [hi, lo] = hole.map(c => c.v).sort((a, b) => b - a);
+  if (!board.length) {
+    if (hi === lo) return 0.55 + hi / 32;
+    return (hi + lo) / 45 + (hole[0].s === hole[1].s ? 0.08 : 0) + (hi - lo === 1 ? 0.05 : 0);
+  }
+  const cat = Math.floor(evaluate([...hole, ...board]).score / 15 ** 5);
+  const connects = hi === lo || board.some(c => c.v === hi || c.v === lo);
+  if (cat === 0) return hi === 14 ? 0.22 : 0.12;
+  if (cat === 1) return connects ? 0.5 + hi / 60 : 0.22;
+  if (cat === 2) return connects ? 0.72 : 0.35;
+  return 0.88;
+}
+
 class Table {
   // hooks.cashOut(player) rend les jetons au portefeuille ; hooks.stale(player) = journée expirée
-  constructor({ id, name }, hooks, deckFn = newDeck) {
-    Object.assign(this, { id, name, hooks, deckFn });
+  constructor({ id, name, bots = false }, hooks, deckFn = newDeck) {
+    Object.assign(this, { id, name, bots, hooks, deckFn });
+    this.botAt = 0;
     this.seats = Array(SEATS).fill(null);
     this.phase = 'waiting';
     this.button = -1;
@@ -94,6 +112,7 @@ class Table {
 
   players() { return this.seats.filter(Boolean); }
   inHand() { return this.players().filter(p => p.inHand); }
+  humans() { return this.players().filter(p => !p.bot && !p.leaving).length; }
   find(sid) { return this.seats.findIndex(p => p && p.sid === sid); }
   say(msg) { this.log.push(msg); if (this.log.length > 12) this.log.shift(); }
   playing() { return !['waiting', 'showdown'].includes(this.phase); }
@@ -115,6 +134,38 @@ class Table {
     this.version++;
     if (this.phase === 'waiting') this.nextHandAt = now + 3000;
     return seat;
+  }
+
+  // Un joueur seul a 3 robots, à deux il en reste 1, à trois ou plus aucun.
+  fillBots(now) {
+    if (!this.bots || this.playing()) return;
+    const humans = this.humans();
+    const wanted = humans === 1 ? 3 : humans === 2 ? 1 : 0;
+    const bots = () => this.seats.map((p, i) => (p && p.bot ? i : -1)).filter(i => i >= 0);
+    for (const i of bots()) if (this.seats[i].stack < BB) this.remove(i);
+    while (bots().length > wanted) this.remove(bots().pop());
+    while (bots().length < wanted && this.seats.includes(null)) {
+      const taken = new Set(this.players().map(p => p.name));
+      let name;
+      do name = `🤖 ${BOT_NAMES[randomInt(BOT_NAMES.length)]}`; while (taken.has(name));
+      const seat = this.sit({ sid: `bot-${++botCount}`, name, buyIn: 50000 }, now);
+      this.seats[seat].bot = true;
+    }
+  }
+
+  botPlay(now) {
+    const p = this.seats[this.toAct];
+    const call = this.currentBet - p.bet;
+    const pot = this.players().reduce((a, x) => a + x.total, 0);
+    const s = strength(p.hole, this.board) + (randomInt(21) - 10) / 100;
+    const max = p.bet + p.stack;
+    if (s > 0.75 && !p.acted && max > this.currentBet && randomInt(2)) {
+      const size = Math.max(this.minRaise, Math.round(pot / 2 / SB) * SB);
+      return this.act(p.sid, 'raise', Math.min(max, this.currentBet + size), now);
+    }
+    if (call <= 0) return this.act(p.sid, 'check', undefined, now);
+    const cheap = call <= BB * 2 && s > 0.25;
+    this.act(p.sid, cheap || s > call / (pot + call) + 0.22 ? 'call' : 'fold', undefined, now);
   }
 
   remove(seat) {
@@ -182,6 +233,7 @@ class Table {
     if (s < 0) return this.nextStreet(now);
     this.toAct = s;
     this.deadline = now + TURN_MS;
+    this.botAt = now + 900 + randomInt(1500);
     this.version++;
   }
 
@@ -281,7 +333,9 @@ class Table {
   tick(now) {
     if (this.playing()) {
       const p = this.seats[this.toAct];
-      if (p && now >= this.deadline) {
+      if (p?.bot) {
+        if (now >= this.botAt) this.botPlay(now);
+      } else if (p && now >= this.deadline) {
         const timeouts = p.timeouts + 1;
         this.act(p.sid, p.bet >= this.currentBet ? 'check' : 'fold', undefined, now);
         p.timeouts = timeouts;
@@ -290,7 +344,8 @@ class Table {
       return;
     }
     // Entre deux mains : on libère les places des joueurs partis depuis 45 s.
-    this.seats.forEach((p, i) => { if (p && now - p.seen > 45000) this.remove(i); });
+    this.seats.forEach((p, i) => { if (p && !p.bot && now - p.seen > 45000) this.remove(i); });
+    this.fillBots(now);
     if (this.phase === 'showdown' && now >= this.nextHandAt) this.startHand(now);
     else if (this.phase === 'waiting' && this.players().length >= 2 && now >= this.nextHandAt) this.startHand(now);
   }

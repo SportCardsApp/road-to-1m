@@ -14,7 +14,7 @@
     <button data-page="poker">Poker</button>
     <button data-page="fame">Hall of fame</button>
   </nav>
-  <div class="who"><span id="pseudo"></span><span id="reset" title="Remise à zéro"></span></div>
+  <div class="who"><span id="live" title="Joueurs en ligne"></span><span id="pseudo"></span><span id="reset" title="Remise à zéro"></span></div>
 </header>
 
 <main>
@@ -23,7 +23,8 @@
       <h1>Ta bankroll</h1>
       <div class="count" id="bankroll" role="img"></div>
       <div class="track" id="track" role="img" aria-label="Progression vers le million"></div>
-      <div class="marks"><span>10k</span><span>31k</span><span>100k</span><span>316k</span><span>1 000 000</span></div>
+      <div class="marks"><span>100k</span><span>178k</span><span>316k</span><span>562k</span><span>1 000 000</span></div>
+      <p class="countdown">Remise à zéro dans <b id="timer">10:00</b></p>
       <p id="status"></p>
     </div>
 
@@ -34,6 +35,12 @@
         <button class="tile" data-game="slots"><span>🎰</span><div><b>Machine à sous</b><small>Jackpot à 200 fois</small></div></button>
         <button class="tile" data-game="mines"><span>💣</span><div><b>Mines</b><small>Évite les bombes</small></div></button>
         <button class="tile" data-game="crash"><span>🚀</span><div><b>Crash</b><small>Sors avant l’explosion</small></div></button>
+        <button class="tile" data-game="chicken"><span>🐔</span><div><b>Poulet</b><small>Traverse la route</small></div></button>
+        <button class="tile" data-game="plinko"><span>🔻</span><div><b>Plinko</b><small>Jusqu’à 33 fois la mise</small></div></button>
+        <button class="tile" data-game="coin"><span>🪙</span><div><b>Pile ou face</b><small>Presque le double</small></div></button>
+        <button class="tile" data-game="keno"><span>🔢</span><div><b>Keno</b><small>Jusqu’à 1000 fois la mise</small></div></button>
+        <button class="tile" data-game="hilo"><span>↕️</span><div><b>Hi-Lo</b><small>Plus haut ou plus bas</small></div></button>
+        <button class="tile" data-game="futures"><span>📈</span><div><b>Trading BTC</b><small>Levier jusqu’à 1000</small></div></button>
       </div>
       <div class="stage">
 
@@ -91,13 +98,90 @@
       </div>
     </div>
 
+    <div class="game" id="game-chicken" hidden>
+      <div class="row" id="k-levels">
+        <button data-level="facile" class="on">Facile</button>
+        <button data-level="moyen">Moyen</button>
+        <button data-level="difficile">Difficile</button>
+      </div>
+      <div id="k-road" class="road"></div>
+      <div class="result" id="k-result">Chaque voie passée fait monter le multiplicateur</div>
+      <div class="row">
+        <button class="primary" id="k-go">Jouer</button>
+        <button id="k-cash" disabled>Encaisser</button>
+      </div>
+    </div>
+
+    <div class="game" id="game-plinko" hidden>
+      <canvas id="p-canvas" width="520" height="440"></canvas>
+      <div class="result" id="p-result">Lâche une bille</div>
+      <div class="row"><button class="primary" id="p-drop">Lâcher la bille</button></div>
+    </div>
+
+    <div class="game" id="game-coin" hidden>
+      <div class="coinbox"><div id="coin"><span>PILE</span><span>FACE</span></div></div>
+      <div class="result" id="f-result">Gagné, tu touches 1,96 fois la mise</div>
+      <div class="row">
+        <button class="primary" data-side="pile">Pile</button>
+        <button class="primary" data-side="face">Face</button>
+      </div>
+    </div>
+
+    <div class="game" id="game-keno" hidden>
+      <div class="row">
+        <label for="n-risk">Risque</label>
+        <select id="n-risk">
+          <option value="classique">Classique</option><option value="faible">Faible</option>
+          <option value="moyen">Moyen</option><option value="eleve">Élevé</option>
+        </select>
+        <button id="n-auto">Choix au hasard</button>
+        <button id="n-clear">Effacer</button>
+      </div>
+      <div id="n-grid" class="keno"></div>
+      <div id="n-pays" class="pays"></div>
+      <div class="result" id="n-result">Choisis de 1 à 10 numéros, 10 sont tirés sur 40</div>
+      <div class="row"><button class="primary" id="n-play">Tirer</button></div>
+    </div>
+
+    <div class="game" id="game-hilo" hidden>
+      <div class="cards" id="h-history"></div>
+      <div class="cards" id="h-card"></div>
+      <div class="result" id="h-result">As le plus bas, roi le plus haut</div>
+      <div class="row">
+        <button data-hilo="high" disabled>Plus haute</button>
+        <button data-hilo="low" disabled>Plus basse</button>
+        <button data-hilo="skip" disabled>Passer la carte</button>
+      </div>
+      <div class="row">
+        <button class="primary" id="h-start">Jouer</button>
+        <button id="h-cash" disabled>Encaisser</button>
+      </div>
+    </div>
+
+    <div class="game" id="game-futures" hidden>
+      <div class="ticker"><span>BTC fictif</span><b id="x-price">…</b></div>
+      <div class="sky"><canvas id="x-canvas" width="800" height="300"></canvas></div>
+      <div class="result" id="x-result">Mise = ta marge. À x1000, 0,09 % contre toi et c’est liquidé</div>
+      <div class="row">
+        <label for="x-lev">Levier</label>
+        <input id="x-lev" type="range" min="1" max="1000" value="100">
+        <b id="x-levv">×100</b>
+        <button data-lev="10">×10</button><button data-lev="100">×100</button><button data-lev="1000">×1000</button>
+      </div>
+      <div class="row">
+        <button class="long" data-open="long">Long (ça monte)</button>
+        <button class="primary" data-open="short">Short (ça baisse)</button>
+        <button id="x-close" disabled>Fermer la position</button>
+      </div>
+    </div>
+
         <div class="betbar">
           <label for="amount">Mise</label>
-          <button class="chipbtn" data-chip="100" style="--c:#1f9d5b">100</button>
-          <button class="chipbtn" data-chip="500" style="--c:#c92a39">500</button>
+          <button class="chipbtn" data-chip="1000" style="--c:#1f9d5b">1k</button>
           <button class="chipbtn" data-chip="5000" style="--c:#12151b">5k</button>
           <button class="chipbtn" data-chip="25000" style="--c:#7b3fbf">25k</button>
-          <input id="amount" type="number" min="1" step="100" value="500">
+          <button class="chipbtn" data-chip="100000" style="--c:#e0a526">100k</button>
+          <input id="amount" type="number" min="1" step="1000" value="5000">
           <button data-amt="half">÷2</button>
           <button data-amt="double">×2</button>
           <button data-amt="all">Tapis</button>
@@ -147,7 +231,7 @@
     <div class="podium" id="podium"></div>
     <h3>Tous les millionnaires</h3>
     <div class="scroll"><table><thead><tr><th>Pseudo</th><th>Le</th><th>Temps</th><th>Mises</th><th>Dernier jeu</th></tr></thead><tbody id="fame"></tbody></table></div>
-    <h3>La course du jour</h3>
+    <h3>La course en cours</h3>
     <div class="scroll"><table><thead><tr><th>Pseudo</th><th>Record</th><th>Bankroll</th><th>Mises</th></tr></thead><tbody id="today"></tbody></table></div>
   </section>
 </main>
@@ -157,7 +241,7 @@
 <dialog id="namebox">
   <form method="dialog">
     <h2>Ton pseudo</h2>
-    <p>Tu commences avec 10 000 jetons. Monte à 1 000 000.</p>
+    <p>Tu commences avec 100 000 jetons. Monte à 1 000 000 avant la remise à zéro, toutes les 10 minutes.</p>
     <input id="name-input" maxlength="16" required minlength="2" autocomplete="off">
     <button class="primary" value="ok">C'est parti</button>
   </form>
@@ -165,5 +249,6 @@
 <div id="toast" role="status"></div>
 <script src="/ui.js"></script>
 <script src="/app.js"></script>
+<script src="/extra.js"></script>
 </body>
 </html>

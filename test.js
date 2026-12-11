@@ -90,3 +90,85 @@ test('les cartes des autres restent cachées', () => {
   assert.ok(v.seats[0].cards[0].r);
   assert.deepStrictEqual(t.view('inconnu').seats[0].cards, [null, null]);
 });
+
+test('les robots complètent la table, jouent seuls et s’en vont avec le dernier joueur', () => {
+  const P = require('./poker');
+  const paid = [];
+  const t = new P.Table({ id: 'b', name: 'B', bots: true }, { cashOut: p => paid.push(p.sid), stale: () => false });
+  let now = 1000;
+  t.sit({ sid: 'moi', wid: 'w', name: 'Moi', buyIn: 50000 }, now);
+  t.fillBots(now);
+  assert.equal(t.players().length, 4);
+  let hands = 0, phase = t.phase;
+  for (let i = 0; i < 4000 && hands < 40; i++) {
+    now += 3000;
+    const me = t.seats[t.find('moi')];
+    if (!me) break;
+    me.seen = now;
+    if (t.playing() && t.seats[t.toAct] === me) t.act('moi', me.bet >= t.currentBet ? 'check' : 'fold', undefined, now);
+    else t.tick(now);
+    if (t.phase === 'showdown' && phase !== 'showdown') hands++;
+    phase = t.phase;
+  }
+  assert.ok(hands >= 10, 'mains jouées : ' + hands);
+  t.leave('moi', now);
+  for (let i = 0; i < 400 && t.players().length; i++) { now += 3000; t.tick(now); }
+  assert.equal(t.players().length, 0);
+});
+
+test('plinko, pile ou face, poulet : le retour reste sous 100 %', () => {
+  const G2 = require('./games');
+  const comb = [1, 12, 66, 220, 495, 792, 924, 792, 495, 220, 66, 12, 1];
+  const rtp = G2.PLINKO.reduce((a, m, i) => a + m * comb[i], 0) / 4096;
+  assert.ok(rtp > 0.97 && rtp < 1, String(rtp));
+  assert.equal(G2.coinFlip(100, 'face', 100, () => 1).payout, 196);
+  assert.equal(G2.coinFlip(100, 'pile', 100, () => 1).payout, 0);
+  const p = { facile: 0.9, moyen: 0.8, difficile: 0.65 };
+  for (const [level, mults] of Object.entries(G2.chickenTable()))
+    mults.forEach((m, i) => assert.ok(m * p[level] ** (i + 1) <= 0.96 + 1e-9 && m * p[level] ** (i + 1) > 0.93));
+  const g = G2.chickenStart(100, 'difficile', 100);
+  assert.equal(G2.chickenStep(g, 0.99).dead, true);
+  assert.throws(() => G2.chickenStart(100, 'toString', 100), G2.GameError);
+});
+
+test('futures : gain, perte et liquidation', () => {
+  const G2 = require('./games');
+  const long = G2.futuresOpen(1000, 'long', 1000, 1000, 100000);
+  assert.equal(G2.futuresEquity(long, 100100), 2000);
+  assert.equal(G2.futuresLiquidated(long, 99910), true);
+  assert.equal(G2.futuresLiquidated(long, 99950), false);
+  const short = G2.futuresOpen(1000, 'short', 10, 1000, 100000);
+  assert.equal(G2.futuresEquity(short, 99000), 1100);
+  assert.throws(() => G2.futuresOpen(1000, 'long', 1001, 1000, 100000), G2.GameError);
+});
+
+test('keno : chaque barème de Stake rend environ 99 %', () => {
+  const G2 = require('./games');
+  const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i; return k < 0 || k > n ? 0 : r; };
+  for (const [risk, table] of Object.entries(G2.KENO)) {
+    assert.equal(table.length, 10);
+    table.forEach((row, i) => {
+      const n = i + 1;
+      assert.equal(row.length, n + 1, risk + ' ' + n);
+      const rtp = row.reduce((a, m, h) => a + (m * C(n, h) * C(40 - n, 10 - h)) / C(40, 10), 0);
+      assert.ok(rtp > 0.98 && rtp < 0.995, `${risk} ${n} choix : ${rtp}`);
+    });
+  }
+  const r = G2.keno(100, [1, 2], 'eleve', 100, () => 0);
+  assert.deepEqual([r.hits, r.payout], [2, 1710]);
+  assert.throws(() => G2.keno(100, [1, 1], 'moyen', 100), G2.GameError);
+});
+
+test('hi-lo : probabilités, multiplicateurs et issues', () => {
+  const G2 = require('./games');
+  assert.equal(G2.hiloOptions(1).high.mult.toFixed(2), '1.07');
+  assert.equal(G2.hiloOptions(1).low.mult.toFixed(2), '12.87');
+  assert.equal(G2.hiloOptions(7).high.mult.toFixed(2), '1.84');
+  assert.equal(G2.hiloOptions(13).low.label, 'Plus basse');
+  const card = v => () => ({ v, s: '♠' });
+  const g = G2.hiloStart(1000, 1000, card(7));
+  assert.throws(() => G2.hiloCashout(g), G2.GameError);
+  assert.equal(G2.hiloPlay(g, 'high', card(7)).over, false);
+  assert.equal(G2.hiloCashout(g), 1838);
+  assert.equal(G2.hiloPlay(g, 'low', card(9)).over, true);
+});
