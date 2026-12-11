@@ -12,7 +12,7 @@ Il faut Node.js 20 ou plus. Aucune installation de paquets.
 Puis ouvre http://localhost:3000
 
 ## Règles
-- Par adresse IP : une bankroll casino (100 000), rendue 10 minutes après avoir tout perdu ou atteint le million, et 100 000 jetons poker par jour.
+- Par adresse IP : une bankroll casino (100 000), rendue 10 minutes après avoir tout perdu (après le million on continue, le hall of fame garde le record), et 100 000 jetons poker par jour.
 - Deux personnes sur le même Wi-Fi partagent donc la bankroll, le pseudo et les jetons poker.
 - Poker : tables publiques de 6, placement au hasard, blindes 500/1 000.
 

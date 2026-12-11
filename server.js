@@ -10,7 +10,8 @@ const store = require('./store');
 const { GameError } = G;
 const PORT = Number(process.env.PORT) || 3000;
 const START = 100000, GOAL = 1000000, POKER_DAILY = 100000, DAY = 24 * 3600 * 1000;
-// La bankroll casino ne repart que 10 minutes après avoir tout perdu (ou atteint le million).
+// La bankroll casino ne repart que 10 minutes après avoir tout perdu. Après le million,
+// on continue de jouer et le hall of fame garde le record.
 // Les jetons poker sont rendus chaque jour.
 const RESET = 10 * 60 * 1000;
 // Derrière Render, Cloudflare écrit la vraie IP dans cet en-tête.
@@ -29,10 +30,12 @@ function clientIp(req) {
 // On ne garde jamais l'IP en clair, seulement une empreinte.
 const walletId = req => createHmac('sha256', db.salt).update(clientIp(req)).digest('hex').slice(0, 20);
 
-// Partie finie : million atteint, ou plus un jeton et rien en cours qui puisse en rapporter.
+// Partie finie : plus un jeton et rien en cours qui puisse en rapporter.
 function checkEnd(p, now = Date.now()) {
   const playing = Object.keys(p.game).some(k => k !== 'liquidated');
-  if (!p.endsAt && (p.won || (p.bankroll < 1 && !playing))) {
+  // Anciens millionnaires bloqués par le compte à rebours : ils peuvent rejouer.
+  if (p.won && p.bankroll >= 1) delete p.endsAt;
+  if (!p.endsAt && p.bankroll < 1 && !playing) {
     p.endsAt = now + RESET;
     dirty = true;
   }
@@ -41,6 +44,7 @@ function checkEnd(p, now = Date.now()) {
 // Nouvelle bankroll casino (aussi déclenchée par 5 appuis sur « Casino »).
 function restart(p, now = Date.now()) {
   delete p.endsAt;
+  delete p.fameId;
   Object.assign(p, { start: now, bankroll: START, bets: 0, best: START, won: false, game: {} });
   dirty = true;
 }
@@ -78,7 +82,6 @@ function publicState(p) {
 
 function ready(p) {
   if (!p.name) throw new GameError('Choisis un pseudo');
-  if (p.won) throw new GameError('Million atteint ! Reviens après la remise à zéro');
 }
 
 function stake(p, amount) {
@@ -93,8 +96,12 @@ function credit(p, amount, game) {
   dirty = true;
   if (!p.won && p.bankroll >= GOAL) {
     p.won = true;
-    db.fame.push({ name: p.name, at: Date.now(), bets: p.bets, time: Date.now() - p.start, game, amount: p.bankroll });
+    p.fameId = randomBytes(6).toString('hex');
+    db.fame.push({ id: p.fameId, name: p.name, at: Date.now(), bets: p.bets, time: Date.now() - p.start, game, amount: p.bankroll, ath: p.best });
   }
+  // Le record continue de monter au hall of fame après le million.
+  const entry = p.fameId && db.fame.find(f => f.id === p.fameId);
+  if (entry) entry.ath = Math.max(entry.ath, p.best);
 }
 
 function settleCrash(p, cashout) {
@@ -431,7 +438,9 @@ async function handle(req, res) {
         .filter(p => p.name && p.bets && now - (p.seen || p.start) < DAY)
         .sort((a, b) => b.best - a.best).slice(0, 15)
         .map(p => ({ name: p.name, best: p.best, bankroll: p.bankroll, bets: p.bets }));
-      return send(res, 200, { fame: db.fame.slice(-100).reverse(), today });
+      const fame = db.fame.map(f => ({ ...f, ath: f.ath || f.amount }))
+        .sort((a, b) => b.ath - a.ath).slice(0, 100);
+      return send(res, 200, { fame, today });
     }
     if (route === '/api/poker/lobby') return send(res, 200, lobby(url.searchParams.get('sid')));
     if (route === '/api/poker/stream') {

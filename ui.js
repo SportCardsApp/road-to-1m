@@ -17,6 +17,8 @@ function roll(host, value) {
   const old = Number(host.dataset.value ?? value);
   host.dataset.value = value;
   host.setAttribute('aria-label', text);
+  // Les très gros nombres rétrécissent pour tenir à l'écran.
+  host.style.setProperty('--len', text.length);
   const shape = text.replace(/\d/g, '0');
   if (host.dataset.shape !== shape) {
     host.dataset.shape = shape;

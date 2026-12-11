@@ -76,8 +76,8 @@ function setMe(m) {
   if (m.won && !celebrated) chipRain();
   celebrated = m.won;
   const busy = m.active.mines || m.active.blackjack || m.active.crash;
-  $('#status').textContent = m.won ? 'Million atteint. Ton nom est au hall of fame. Nouvelle partie après le compte à rebours.'
-    : m.bankroll === 0 && !busy ? 'Tout perdu. Nouvelle bankroll après le compte à rebours.' : '';
+  $('#status').textContent = m.bankroll === 0 && !busy ? 'Tout perdu. Nouvelle bankroll après le compte à rebours.'
+    : m.won ? 'Million atteint ! Continue : ton record s’affiche au hall of fame.' : '';
 }
 
 // Le compte à rebours n'apparaît que quand la partie est finie.
@@ -504,14 +504,14 @@ async function loadFame() {
   try {
     const { fame, today } = await api('fame');
     const dur = ms => ms < 3600000 ? `${Math.max(1, Math.round(ms / 60000))} min` : `${Math.floor(ms / 3600000)} h ${String(Math.round(ms / 60000) % 60).padStart(2, '0')}`;
-    const first = [...fame].reverse().slice(0, 3);
+    const first = fame.slice(0, 3);
     $('#podium').replaceChildren(...[1, 0, 2].map(i => {
       const f = first[i];
       const s = el('div', `step p${i + 1}${f ? '' : ' empty'}`);
-      s.append(el('b', '', f ? f.name : 'Libre'), el('small', '', f ? `${fmt(f.bets)} mises, ${dur(f.time)}` : 'à prendre'), el('div', '', String(i + 1)));
+      s.append(el('b', '', f ? f.name : 'Libre'), el('small', '', f ? fmt(f.ath) : 'à prendre'), el('div', '', String(i + 1)));
       return s;
     }));
-    fillRows('#fame', fame.map(f => [f.name, new Date(f.at).toLocaleDateString(LOCALE), dur(f.time), fmt(f.bets), f.game]), 'Personne n’a encore atteint le million. La première place est libre.', 5);
+    fillRows('#fame', fame.map(f => [f.name, fmt(f.ath), new Date(f.at).toLocaleDateString(LOCALE), dur(f.time), fmt(f.bets)]), 'Personne n’a encore atteint le million. La première place est libre.', 5);
     fillRows('#today', today.map(p => [p.name, fmt(p.best), fmt(p.bankroll), fmt(p.bets)]), 'Aucune mise aujourd’hui.', 4);
   } catch (e) { toast(e.message); }
 }

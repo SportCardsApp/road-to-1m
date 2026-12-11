@@ -99,7 +99,8 @@ Se coucher|Fold
 Suivre|Call
 Montant de la relance|Raise amount
 Relancer|Raise
-Les premiers au million|First to one million
+Les plus gros records|Biggest records
+Million le|1M on
 Tous les millionnaires|All millionaires
 Pseudo|Name
 Le|Date
@@ -113,13 +114,13 @@ Personne n’a encore atteint le million. La première place est libre.|Nobody h
 Aucune mise aujourd’hui.|No bets yet.
 Jetons fictifs, sans aucune valeur. Rien à acheter, rien à gagner à part la gloire.|Play chips with no value. Nothing to buy, nothing to win but glory.
 Ton pseudo|Your name
-Tu commences avec 100 000 jetons. Monte à 1 000 000. Si tu perds tout, tu repars 10 minutes plus tard.|You start with 100,000 chips. Reach 1,000,000. If you lose it all, you restart 10 minutes later.
+Tu commences avec 100 000 jetons. Monte à 1 000 000, puis fais le plus gros record. Si tu perds tout, tu repars 10 minutes plus tard.|You start with 100,000 chips. Reach 1,000,000, then set the biggest record. If you lose it all, you restart 10 minutes later.
 C'est parti|Let's go
 Nouvelle manche : 100 000 jetons|New round: 100,000 chips
 Sabot de 6 jeux|6-deck shoe
 Sabot remélangé|Shoe reshuffled
 Clique, ou maintiens pour une pluie|Click, or hold for a ball rain
-Million atteint. Ton nom est au hall of fame. Nouvelle partie après le compte à rebours.|One million reached. Your name is in the hall of fame. New game after the countdown.
+Million atteint ! Continue : ton record s’affiche au hall of fame.|One million reached! Keep going: your record shows in the hall of fame.
 Tout perdu. Nouvelle bankroll après le compte à rebours.|Busted. New bankroll after the countdown.
 Mise rendue|Bet returned
 Pair|Even
@@ -134,7 +135,6 @@ Tu as quitté la table|You left the table
 En attente d’un autre joueur|Waiting for another player
 À toi de jouer|Your turn
 Choisis un pseudo|Choose a name
-Million atteint ! Reviens après la remise à zéro|One million reached! Come back after the reset
 Partie déjà en cours|Game already running
 Aucune partie en cours|No game running
 Position déjà ouverte|Position already open

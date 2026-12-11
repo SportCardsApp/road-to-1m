@@ -29,7 +29,7 @@ main{max-width:1100px;margin:0 auto;padding:0 18px 20px}
 /* Compteur et route vers le million */
 .marquee{text-align:center;padding:8px 0 18px}
 .marquee h1,.marquee h2{font:500 15px Texte,system-ui,sans-serif;color:var(--mute)}
-.count{font:900 clamp(60px,15vw,150px)/1 Display,Impact,sans-serif;font-variant-numeric:tabular-nums;display:flex;justify-content:center}
+.count{font:900 min(clamp(60px,15vw,150px),165vw / var(--len,7))/1 Display,Impact,sans-serif;font-variant-numeric:tabular-nums;display:flex;justify-content:center}
 .roll{height:1em;line-height:1;overflow:hidden}
 .col{display:block;height:1em;overflow:hidden}.strip{display:block;transition:transform .7s cubic-bezier(.2,.9,.25,1.08)}
 .strip span{display:block;height:1em;text-align:center}.sep{display:block;min-width:.36em}
@@ -202,7 +202,7 @@ button.long{background:linear-gradient(#27ae67,#177a45);border-color:#5fe0a0;fon
 }
 @media (min-width:821px) and (max-height:900px){
   .marquee{padding:0 0 10px}
-  .count{font-size:clamp(60px,12vh,110px)}
+  .count{font-size:min(clamp(60px,12vh,110px),165vw / var(--len,7))}
   .track{margin-top:8px;max-width:760px}.marks{max-width:760px}
 }
 @media (max-width:820px){
