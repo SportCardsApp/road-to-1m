@@ -2,7 +2,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { createHmac, randomBytes, randomInt } = require('crypto');
+const { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } = require('crypto');
 const G = require('./games');
 const P = require('./poker');
 const store = require('./store');
@@ -96,8 +96,9 @@ function credit(p, amount, game) {
   dirty = true;
   if (!p.won && p.bankroll >= GOAL) {
     p.won = true;
+    const wid = Object.keys(db.players).find(id => db.players[id] === p);
     p.fameId = randomBytes(6).toString('hex');
-    db.fame.push({ id: p.fameId, name: p.name, at: Date.now(), bets: p.bets, time: Date.now() - p.start, game, amount: p.bankroll, ath: p.best });
+    db.fame.push({ id: p.fameId, wid, name: p.name, at: Date.now(), bets: p.bets, time: Date.now() - p.start, game, amount: p.bankroll, ath: p.best });
   }
   // Le record continue de monter au hall of fame après le million.
   const entry = p.fameId && db.fame.find(f => f.id === p.fameId);
@@ -305,13 +306,59 @@ function addTable(id, name) {
 }
 for (let n = 1; n <= 3; n++) addTable('t' + n, `Table ${n}`);
 
-// Joueurs en ligne : les navigateurs vus depuis 70 s (les robots ne comptent pas).
+// Joueurs en ligne : une personne par connexion internet (onglets et rechargements ne
+// comptent pas en double), vue depuis 40 s. Les robots ne comptent pas.
 const visitors = new Map();
-function online(sid) {
+function online(wid) {
   const now = Date.now();
-  if (sid && (visitors.has(sid) || visitors.size < 5000)) visitors.set(sid, now);
-  for (const [id, seen] of visitors) if (now - seen > 70000) visitors.delete(id);
+  if (wid && (visitors.has(wid) || visitors.size < 5000)) visitors.set(wid, now);
+  for (const [id, seen] of visitors) if (now - seen > 40000) visitors.delete(id);
   return visitors.size;
+}
+
+/* ---------- Admin : qui est en ligne, bannir ---------- */
+// Le mot de passe vit uniquement dans la variable d'environnement ADMIN_KEY.
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
+const digest = s => createHash('sha256').update(s).digest();
+const failures = new Map();
+const isBanned = wid => !!db.banned?.[wid];
+
+function checkAdmin(req, wid) {
+  if (ADMIN_KEY.length < 8) return [503, 'Admin désactivé : ajoute ADMIN_KEY (8 caractères minimum) dans Render'];
+  const now = Date.now();
+  const f = failures.get(wid);
+  if (f && now - f.at < 600000 && f.count >= 10) return [429, 'Trop d’essais, attends 10 minutes'];
+  let given = '';
+  try { given = decodeURIComponent(String(req.headers['x-admin-key'] || '')); } catch { /* refusé plus bas */ }
+  if (timingSafeEqual(digest(given), digest(ADMIN_KEY))) { failures.delete(wid); return null; }
+  failures.set(wid, { at: now, count: f && now - f.at < 600000 ? f.count + 1 : 1 });
+  return [401, 'Mot de passe incorrect'];
+}
+
+function adminState() {
+  online();
+  const here = [...visitors.keys()].filter(wid => !isBanned(wid));
+  return {
+    online: here.map(wid => {
+      const p = db.players[wid] || {};
+      return { wid, name: p.name, bankroll: p.bankroll, best: p.best, bets: p.bets, game: seatedWallet(wid) ? 'Poker' : p.lastGame };
+    }),
+    banned: Object.entries(db.banned || {}).map(([wid, b]) => ({ wid, ...b })),
+  };
+}
+
+const seatedWallet = wid => [...tables.values()].some(t => t.players().some(s => s.wid === wid));
+
+function setBan(wid, banned) {
+  if (typeof wid !== 'string' || !/^[a-f0-9]{20}$/.test(wid)) throw new GameError('Joueur inconnu');
+  db.banned ||= {};
+  if (!banned) delete db.banned[wid];
+  else {
+    db.banned[wid] = { name: db.players[wid]?.name || '', at: Date.now() };
+    for (const t of tables.values()) t.players().filter(s => s.wid === wid).forEach(s => t.leave(s.sid));
+    broadcast();
+  }
+  dirty = true;
 }
 
 const seatedAt = sid => [...tables.values()].find(t => t.find(sid) >= 0);
@@ -381,7 +428,7 @@ const broadcast = () => streams.forEach(push);
 
 /* ---------- HTTP ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
-const FILES = { '/': 'index.html', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/ui.js': 'ui.js', '/extra.js': 'extra.js', '/style.css': 'style.css', '/display.woff2': 'display.woff2', '/text.woff2': 'text.woff2' };
+const FILES = { '/': 'index.html', '/admin': 'admin.html', '/admin.js': 'admin.js', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/ui.js': 'ui.js', '/extra.js': 'extra.js', '/style.css': 'style.css', '/display.woff2': 'display.woff2', '/text.woff2': 'text.woff2' };
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -413,16 +460,23 @@ async function handle(req, res) {
   if (!route.startsWith('/api/')) return send(res, 404, { error: 'Introuvable' });
   const wid = walletId(req);
 
+  if (route === '/api/admin' || route === '/api/admin/ban') {
+    const refused = checkAdmin(req, wid);
+    if (refused) return send(res, refused[0], { error: refused[1] });
+    if (route === '/api/admin/ban' && req.method === 'POST') {
+      const b = await readBody(req);
+      setBan(b.wid, !!b.banned);
+    }
+    return send(res, 200, adminState());
+  }
+
   if (req.method === 'GET') {
     if (route === '/api/me') {
       const p = player(wid);
       const crash = settleCrash(p);
       return send(res, 200, { ...publicState(p), lastCrash: crash });
     }
-    if (route === '/api/online') {
-      const sid = url.searchParams.get('sid');
-      return send(res, 200, { online: online(validSid(sid) ? sid : null) });
-    }
+    if (route === '/api/online') return send(res, 200, { online: online(wid) });
     if (route === '/api/futures') {
       const p = player(wid);
       return send(res, 200, {
@@ -434,11 +488,12 @@ async function handle(req, res) {
     if (route === '/api/games') return send(res, 200, { plinko: G.PLINKO, chicken: G.chickenTable(), keno: G.KENO });
     if (route === '/api/fame') {
       const now = Date.now();
-      const today = Object.values(db.players)
-        .filter(p => p.name && p.bets && now - (p.seen || p.start) < DAY)
+      const today = Object.entries(db.players)
+        .filter(([id, p]) => !isBanned(id) && p.name && p.bets && now - (p.seen || p.start) < DAY)
+        .map(([, p]) => p)
         .sort((a, b) => b.best - a.best).slice(0, 15)
         .map(p => ({ name: p.name, best: p.best, bankroll: p.bankroll, bets: p.bets }));
-      const fame = db.fame.map(f => ({ ...f, ath: f.ath || f.amount }))
+      const fame = db.fame.filter(f => !isBanned(f.wid)).map(({ wid: _, ...f }) => ({ ...f, ath: f.ath || f.amount }))
         .sort((a, b) => b.ath - a.ath).slice(0, 100);
       return send(res, 200, { fame, today });
     }
@@ -461,6 +516,7 @@ async function handle(req, res) {
   // Exiger du JSON bloque les formulaires envoyés depuis un autre site.
   if (!String(req.headers['content-type']).startsWith('application/json')) return send(res, 415, { error: 'JSON attendu' });
   const body = await readBody(req);
+  if (isBanned(wid)) throw new GameError('Tu as été banni de ce site');
   const p = player(wid);
   let result;
   if (route === '/api/name') {
@@ -477,6 +533,7 @@ async function handle(req, res) {
     if (!Object.hasOwn(casino, key)) return send(res, 404, { error: 'Introuvable' });
     ready(p);
     result = casino[key](p, body, wid);
+    p.lastGame = key.split('/')[0];
   } else if (route.startsWith('/api/poker/')) {
     result = pokerPost(route.slice('/api/poker/'.length), wid, p, body);
     broadcast();

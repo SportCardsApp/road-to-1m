@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Road to 1M : admin</title>
+<style>
+body{margin:0;padding:20px;font:15px system-ui,sans-serif;background:#0b1c30;color:#f4efe0}
+main{max-width:860px;margin:0 auto}
+input,button{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid #35587c;background:#102a47;color:inherit}
+button{cursor:pointer}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #24405f;white-space:nowrap}
+#msg{color:#ffc43d}
+</style>
+</head>
+<body>
+<main>
+  <h1>Admin</h1>
+  <form id="login"><input id="key" type="password" placeholder="Mot de passe" autocomplete="current-password" required> <button>Entrer</button></form>
+  <p id="msg"></p>
+  <section id="panel" hidden>
+    <h2 id="count"></h2>
+    <div class="scroll"><table><thead><tr><th>Pseudo</th><th>Bankroll</th><th>Record</th><th>Mises</th><th>Dernier jeu</th><th></th></tr></thead><tbody id="online"></tbody></table></div>
+    <h2>Bannis</h2>
+    <div class="scroll"><table><tbody id="banned"></tbody></table></div>
+  </section>
+</main>
+<script src="/admin.js"></script>
+</body>
+</html>

@@ -119,6 +119,7 @@ C'est parti|Let's go
 Nouvelle manche : 100 000 jetons|New round: 100,000 chips
 Sabot de 6 jeux|6-deck shoe
 Sabot remélangé|Shoe reshuffled
+Tu as été banni de ce site|You have been banned from this site
 Clique, ou maintiens pour une pluie|Click, or hold for a ball rain
 Million atteint ! Continue : ton record s’affiche au hall of fame.|One million reached! Keep going: your record shows in the hall of fame.
 Tout perdu. Nouvelle bankroll après le compte à rebours.|Busted. New bankroll after the countdown.

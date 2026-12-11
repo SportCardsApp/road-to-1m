@@ -29,3 +29,7 @@ Puis ouvre http://localhost:3000
 
 Sans ces variables, la sauvegarde va dans `data.json`, effacé à chaque redéploiement sur Render.
 Hébergé ailleurs que sur Render : définir `IP_HEADER` avec l'en-tête où ton hébergeur met l'IP du visiteur.
+
+## Admin
+
+Page `/admin` : joueurs en ligne et bannissement. Elle reste désactivée tant que la variable d’environnement `ADMIN_KEY` (8 caractères minimum) n’est pas définie.
