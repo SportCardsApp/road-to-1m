@@ -116,6 +116,8 @@ Ton pseudo|Your name
 Tu commences avec 100 000 jetons. Monte à 1 000 000. Si tu perds tout, tu repars 10 minutes plus tard.|You start with 100,000 chips. Reach 1,000,000. If you lose it all, you restart 10 minutes later.
 C'est parti|Let's go
 Nouvelle manche : 100 000 jetons|New round: 100,000 chips
+Sabot de 6 jeux|6-deck shoe
+Sabot remélangé|Shoe reshuffled
 Million atteint. Ton nom est au hall of fame. Nouvelle partie après le compte à rebours.|One million reached. Your name is in the hall of fame. New game after the countdown.
 Tout perdu. Nouvelle bankroll après le compte à rebours.|Busted. New bankroll after the countdown.
 Mise rendue|Bet returned
@@ -195,6 +197,7 @@ const colour = { rouge: 'red', noir: 'black', vert: 'green' };
 
 // Phrases qui contiennent des valeurs.
 const PATTERNS = [
+  [/^Sabot : (\d+) cartes$/, 'Shoe: $1 cards'],
   [/^(\d+) en ligne$/, '$1 online'],
   [/^(\d+) joueurs? aux tables$/, (m, n) => `${n} player${n > 1 ? 's' : ''} at the tables`],
   [/^Total misé : (.+)$/, 'Total bet: $1'],

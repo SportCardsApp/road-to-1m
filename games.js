@@ -139,6 +139,27 @@ const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 const SUITS = ['♠', '♥', '♦', '♣'];
 const card = () => ({ r: RANKS[randomInt(13)], s: SUITS[randomInt(4)] });
 
+// Sabot comme au casino : 6 jeux mélangés, remélangés quand il reste moins d'un quart des cartes.
+const DECKS = 6, CUT = 78;
+function createShoe(rnd = randomInt) {
+  let cards = [];
+  const shuffle = () => {
+    cards = [];
+    for (let d = 0; d < DECKS; d++) for (const r of RANKS) for (const s of SUITS) cards.push({ r, s });
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = rnd(i + 1);
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
+  };
+  shuffle();
+  return {
+    left: () => cards.length,
+    // Avant chaque main. Renvoie true si on vient de remélanger.
+    prepare() { if (cards.length >= CUT) return false; shuffle(); return true; },
+    draw() { if (!cards.length) shuffle(); return cards.pop(); },
+  };
+}
+
 function handValue(cards) {
   let total = 0, aces = 0;
   for (const c of cards) {
@@ -150,9 +171,9 @@ function handValue(cards) {
 }
 const isBlackjack = c => c.length === 2 && handValue(c) === 21;
 
-function bjFinish(g) {
+function bjFinish(g, draw) {
   const p = handValue(g.player);
-  if (p <= 21 && !isBlackjack(g.player)) while (handValue(g.dealer) < 17) g.dealer.push(card());
+  if (p <= 21 && !isBlackjack(g.player)) while (handValue(g.dealer) < 17) g.dealer.push(draw());
   const d = handValue(g.dealer);
   let payout = 0, result;
   if (p > 21) result = 'Tu dépasses 21';
@@ -167,24 +188,24 @@ function bjFinish(g) {
 function bjStart(amount, bankroll, draw = card) {
   checkBet(amount, bankroll);
   const g = { bet: amount, player: [draw(), draw()], dealer: [draw(), draw()] };
-  const end = isBlackjack(g.player) || isBlackjack(g.dealer) ? bjFinish(g) : null;
+  const end = isBlackjack(g.player) || isBlackjack(g.dealer) ? bjFinish(g, draw) : null;
   return { g, end };
 }
 
 // bankroll = jetons encore disponibles. Renvoie { over, payout, result, extra }
-function bjAction(g, action, bankroll) {
+function bjAction(g, action, bankroll, draw = card) {
   if (action === 'hit') {
-    g.player.push(card());
-    return handValue(g.player) >= 21 ? bjFinish(g) : { over: false };
+    g.player.push(draw());
+    return handValue(g.player) >= 21 ? bjFinish(g, draw) : { over: false };
   }
-  if (action === 'stand') return bjFinish(g);
+  if (action === 'stand') return bjFinish(g, draw);
   if (action === 'double') {
     if (g.player.length !== 2) throw new GameError('Doubler uniquement avec 2 cartes');
     const extra = g.bet;
     checkBet(extra, bankroll);
     g.bet *= 2;
-    g.player.push(card());
-    return { ...bjFinish(g), extra };
+    g.player.push(draw());
+    return { ...bjFinish(g, draw), extra };
   }
   throw new GameError('Action inconnue');
 }
@@ -203,7 +224,7 @@ module.exports = {
   GameError, roulette, slots, slotMultiplier, SYMBOLS, TWO_CHERRIES,
   minesStart, minesPick, minesCashout, minesView, minesMultiplier,
   crashStart, crashSettle, crashMultAt, crashPointFrom, CRASH_RATE,
-  bjStart, bjAction, bjView, handValue, card, RANKS, SUITS,
+  bjStart, bjAction, bjView, createShoe, handValue, card, RANKS, SUITS,
 };
 
 /* ---------- Plinko : 8 à 16 rangées, 3 difficultés (retour ~99 %) ---------- */

@@ -177,3 +177,18 @@ test('hi-lo : probabilités, multiplicateurs et issues', () => {
   assert.equal(G2.hiloCashout(g), 1838);
   assert.equal(G2.hiloPlay(g, 'low', card(9)).over, true);
 });
+
+test('sabot : 6 jeux, aucune carte en trop, remélange au quart', () => {
+  const G2 = require('./games');
+  const shoe = G2.createShoe();
+  const seen = {};
+  for (let i = 0; i < 312; i++) { const c = shoe.draw(); seen[c.r + c.s] = (seen[c.r + c.s] || 0) + 1; }
+  assert.equal(Object.keys(seen).length, 52);
+  assert.ok(Object.values(seen).every(n => n === 6));
+  const s2 = G2.createShoe();
+  for (let i = 0; i < 234; i++) s2.draw();
+  assert.equal(s2.prepare(), false);
+  s2.draw();
+  assert.equal(s2.prepare(), true);
+  assert.equal(s2.left(), 312);
+});

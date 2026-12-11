@@ -54,6 +54,8 @@ for (let i = 0; i < 20; i++) {
 
 let celebrated = false;
 function setMe(m) {
+  // Réponse partie avant une remise à zéro : on l'ignore.
+  if (me && m.round < me.round) return;
   // Nouvelle manche : on vide les parties en cours à l'écran.
   if (me && m.round !== me.round) { window.onRound?.(); toast('Nouvelle manche : 100 000 jetons'); }
   me = m;
@@ -110,7 +112,18 @@ $('#namebox').addEventListener('close', async () => {
 $('#pseudo').onclick = askName;
 
 /* ---------- Navigation ---------- */
+// Easter egg : 5 appuis d'affilée sur « Casino » remettent la bankroll à zéro.
+let taps = 0, lastTap = 0;
+async function secretReset(page) {
+  const now = performance.now();
+  taps = page !== 'casino' ? 0 : now - lastTap < 800 ? taps + 1 : 1;
+  lastTap = now;
+  if (taps < 5) return;
+  taps = 0;
+  await call('reset');
+}
 $$('nav button').forEach(b => b.onclick = () => {
+  secretReset(b.dataset.page);
   $$('nav button').forEach(x => x.classList.toggle('on', x === b));
   for (const p of ['casino', 'poker', 'fame']) $('#page-' + p).hidden = p !== b.dataset.page;
   if (b.dataset.page === 'fame') loadFame();
@@ -204,6 +217,7 @@ $('#r-spin').onclick = async () => {
 function bjRender(v) {
   hand($('#bj-dealer'), 'bj-d', v.dealer, $('#bj-shoe'));
   hand($('#bj-player'), 'bj-p', v.player, $('#bj-shoe'));
+  if (v.left !== undefined) $('#bj-left').textContent = v.shuffled ? 'Sabot remélangé' : `Sabot : ${v.left} cartes`;
   $('#bj-dv').textContent = v.dealerValue;
   $('#bj-pv').textContent = v.playerValue;
   if (v.over) say('#bj-result', `${v.result} (${outcome(v.payout, v.bet)[0]})`, outcome(v.payout, v.bet)[1]);

@@ -38,15 +38,18 @@ function checkEnd(p, now = Date.now()) {
   }
 }
 
+// Nouvelle bankroll casino (aussi déclenchée par 5 appuis sur « Casino »).
+function restart(p, now = Date.now()) {
+  delete p.endsAt;
+  Object.assign(p, { start: now, bankroll: START, bets: 0, best: START, won: false, game: {} });
+  dirty = true;
+}
+
 function player(wid, now = Date.now()) {
   const p = db.players[wid] || (db.players[wid] = { name: '' });
   p.seen = now;
   if (p.start) checkEnd(p, now);
-  if (!p.start || (p.endsAt && now >= p.endsAt)) {
-    delete p.endsAt;
-    Object.assign(p, { start: now, bankroll: START, bets: 0, best: START, won: false, game: {} });
-    dirty = true;
-  }
+  if (!p.start || (p.endsAt && now >= p.endsAt)) restart(p, now);
   if (!p.pokerStart || now - p.pokerStart >= DAY) {
     Object.assign(p, { pokerStart: now, poker: POKER_DAILY });
     dirty = true;
@@ -107,6 +110,13 @@ function settleCrash(p, cashout) {
 
 /* ---------- Casino ---------- */
 const market = G.createMarket();
+
+// Un sabot par joueur, gardé en mémoire (mélangé à neuf après un redémarrage).
+const shoes = new Map();
+function shoeOf(wid) {
+  if (!shoes.has(wid)) shoes.set(wid, G.createShoe());
+  return shoes.get(wid);
+}
 
 function liquidations() {
   const now = Date.now();
@@ -232,22 +242,25 @@ const casino = {
     credit(p, payout, 'Mines');
     return { ...G.minesView(g, true), payout };
   },
-  'blackjack/start'(p, b) {
+  'blackjack/start'(p, b, wid) {
     if (p.game.blackjack) throw new GameError('Main déjà en cours');
-    const { g, end } = G.bjStart(b.amount, p.bankroll);
+    const shoe = shoeOf(wid);
+    const shuffled = shoe.prepare();
+    const { g, end } = G.bjStart(b.amount, p.bankroll, shoe.draw);
     stake(p, g.bet);
     if (end) credit(p, end.payout, 'Blackjack');
     else p.game.blackjack = g;
-    return { ...G.bjView(g, end), payout: end?.payout };
+    return { ...G.bjView(g, end), payout: end?.payout, left: shoe.left(), shuffled };
   },
-  'blackjack/action'(p, b) {
+  'blackjack/action'(p, b, wid) {
     const g = p.game.blackjack;
     if (!g) throw new GameError('Aucune main en cours');
-    const r = G.bjAction(g, b.action, p.bankroll);
+    const shoe = shoeOf(wid);
+    const r = G.bjAction(g, b.action, p.bankroll, shoe.draw);
     if (r.extra) p.bankroll -= r.extra;
     dirty = true;
     if (r.over) { delete p.game.blackjack; credit(p, r.payout, 'Blackjack'); }
-    return { ...G.bjView(g, r.over ? r : null), payout: r.payout };
+    return { ...G.bjView(g, r.over ? r : null), payout: r.payout, left: shoe.left() };
   },
   'crash/start'(p, b) {
     settleCrash(p);
@@ -447,11 +460,14 @@ async function handle(req, res) {
     p.name = name;
     dirty = true;
     result = {};
+  } else if (route === '/api/reset') {
+    restart(p);
+    result = {};
   } else if (route.startsWith('/api/casino/')) {
     const key = route.slice('/api/casino/'.length);
     if (!Object.hasOwn(casino, key)) return send(res, 404, { error: 'Introuvable' });
     ready(p);
-    result = casino[key](p, body);
+    result = casino[key](p, body, wid);
   } else if (route.startsWith('/api/poker/')) {
     result = pokerPost(route.slice('/api/poker/'.length), wid, p, body);
     broadcast();
@@ -482,7 +498,7 @@ async function flush() {
   if (!dirty) return;
   dirty = false;
   const now = Date.now();
-  for (const [id, p] of Object.entries(db.players)) if (now - (p.seen || p.start) > 7 * DAY) delete db.players[id];
+  for (const [id, p] of Object.entries(db.players)) if (now - (p.seen || p.start) > 7 * DAY) { delete db.players[id]; shoes.delete(id); }
   try { await store.save(db); } catch (e) { dirty = true; console.error(e.message); }
 }
 
