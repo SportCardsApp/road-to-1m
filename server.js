@@ -10,7 +10,8 @@ const store = require('./store');
 const { GameError } = G;
 const PORT = Number(process.env.PORT) || 3000;
 const START = 100000, GOAL = 1000000, POKER_DAILY = 100000, DAY = 24 * 3600 * 1000;
-// La bankroll casino repart à zéro toutes les 10 minutes, les jetons poker chaque jour.
+// La bankroll casino ne repart que 10 minutes après avoir tout perdu (ou atteint le million).
+// Les jetons poker sont rendus chaque jour.
 const RESET = 10 * 60 * 1000;
 // Derrière Render, Cloudflare écrit la vraie IP dans cet en-tête.
 const IP_HEADER = process.env.IP_HEADER || (process.env.RENDER ? 'cf-connecting-ip' : '');
@@ -28,9 +29,21 @@ function clientIp(req) {
 // On ne garde jamais l'IP en clair, seulement une empreinte.
 const walletId = req => createHmac('sha256', db.salt).update(clientIp(req)).digest('hex').slice(0, 20);
 
+// Partie finie : million atteint, ou plus un jeton et rien en cours qui puisse en rapporter.
+function checkEnd(p, now = Date.now()) {
+  const playing = Object.keys(p.game).some(k => k !== 'liquidated');
+  if (!p.endsAt && (p.won || (p.bankroll < 1 && !playing))) {
+    p.endsAt = now + RESET;
+    dirty = true;
+  }
+}
+
 function player(wid, now = Date.now()) {
   const p = db.players[wid] || (db.players[wid] = { name: '' });
-  if (!p.start || now - p.start >= RESET) {
+  p.seen = now;
+  if (p.start) checkEnd(p, now);
+  if (!p.start || (p.endsAt && now >= p.endsAt)) {
+    delete p.endsAt;
     Object.assign(p, { start: now, bankroll: START, bets: 0, best: START, won: false, game: {} });
     dirty = true;
   }
@@ -46,9 +59,10 @@ function cleanName(raw) {
 }
 
 function publicState(p) {
+  checkEnd(p);
   return {
     name: p.name, bankroll: p.bankroll, poker: p.poker, bets: p.bets, best: p.best, won: p.won,
-    resetIn: Math.max(0, p.start + RESET - Date.now()), round: p.start, goal: GOAL, start: START,
+    resetIn: p.endsAt ? Math.max(0, p.endsAt - Date.now()) : null, round: p.start, goal: GOAL, start: START,
     active: {
       mines: p.game.mines ? G.minesView(p.game.mines) : null,
       blackjack: p.game.blackjack ? G.bjView(p.game.blackjack) : null,
@@ -98,16 +112,17 @@ function liquidations() {
   const now = Date.now();
   for (const p of Object.values(db.players)) {
     const g = p.game?.futures;
-    if (!g || now - p.start >= RESET || !G.futuresLiquidated(g, market.price)) continue;
+    if (!g || !G.futuresLiquidated(g, market.price)) continue;
     delete p.game.futures;
     p.game.liquidated = { at: now, bet: g.bet };
+    checkEnd(p, now);
     dirty = true;
   }
 }
 
 const casino = {
   plinko(p, b) {
-    const r = G.plinko(b.amount, p.bankroll);
+    const r = G.plinko(b.amount, b.rows, b.risk, p.bankroll);
     stake(p, r.stake); credit(p, r.payout, 'Plinko');
     return r;
   },
@@ -400,7 +415,7 @@ async function handle(req, res) {
     if (route === '/api/fame') {
       const now = Date.now();
       const today = Object.values(db.players)
-        .filter(p => p.name && p.bets && now - p.start < RESET)
+        .filter(p => p.name && p.bets && now - (p.seen || p.start) < DAY)
         .sort((a, b) => b.best - a.best).slice(0, 15)
         .map(p => ({ name: p.name, best: p.best, bankroll: p.bankroll, bets: p.bets }));
       return send(res, 200, { fame: db.fame.slice(-100).reverse(), today });
@@ -467,7 +482,7 @@ async function flush() {
   if (!dirty) return;
   dirty = false;
   const now = Date.now();
-  for (const [id, p] of Object.entries(db.players)) if (now - p.start > 7 * DAY) delete db.players[id];
+  for (const [id, p] of Object.entries(db.players)) if (now - (p.seen || p.start) > 7 * DAY) delete db.players[id];
   try { await store.save(db); } catch (e) { dirty = true; console.error(e.message); }
 }
 

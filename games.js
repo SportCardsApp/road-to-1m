@@ -206,13 +206,29 @@ module.exports = {
   bjStart, bjAction, bjView, handValue, card, RANKS, SUITS,
 };
 
-/* ---------- Plinko (12 rangées, retour ~99 %) ---------- */
-const PLINKO = [33, 11, 4, 2, 1.1, 0.6, 0.3, 0.6, 1.1, 2, 4, 11, 33];
-function plinko(amount, bankroll, bit = () => randomInt(2)) {
+/* ---------- Plinko : 8 à 16 rangées, 3 difficultés (retour ~99 %) ---------- */
+// Moitié gauche de chaque barème, du bord vers le centre ; la droite est symétrique.
+const PLINKO_HALF = {
+  facile: ['5.6 2.1 1.1 1 .5', '5.6 2 1.6 1 .7', '8.9 3 1.4 1.1 1 .5', '8.4 3 1.9 1.3 1 .7', '10 3 1.6 1.4 1.1 1 .5',
+    '8.1 4 3 1.9 1.2 .9 .7', '7.1 4 1.9 1.4 1.3 1.1 1 .5', '15 8 3 2 1.5 1.1 1 .7', '16 9 2 1.4 1.4 1.2 1.1 1 .5'],
+  moyen: ['13 3 1.3 .7 .4', '18 4 1.7 .9 .5', '22 5 2 1.4 .6 .4', '24 6 3 1.8 .7 .5', '33 11 4 2 1.1 .6 .3',
+    '43 13 6 3 1.3 .7 .4', '58 15 7 4 1.9 1 .5 .2', '88 18 11 5 3 1.3 .5 .3', '110 41 10 5 3 1.5 1 .5 .3'],
+  difficile: ['29 4 1.5 .3 .2', '43 7 2 .6 .2', '76 10 3 .9 .3 .2', '120 14 5.2 1.4 .4 .2', '170 24 8.1 2 .7 .2 .2',
+    '260 37 11 4 1 .2 .2', '420 56 18 5 1.9 .3 .2 .2', '620 83 27 8 3 .5 .2 .2', '1000 130 26 9 4 2 .2 .2 .2'],
+};
+const PLINKO = Object.fromEntries(Object.entries(PLINKO_HALF).map(([risk, list]) => [risk, Object.fromEntries(list.map((text, i) => {
+  const rows = i + 8, half = text.split(' ').map(Number);
+  return [rows, [...half, ...half.slice(0, rows % 2 ? half.length : -1).reverse()]];
+}))]));
+
+function plinko(amount, rows, risk, bankroll, bit = () => randomInt(2)) {
   checkBet(amount, bankroll);
-  const path = Array.from({ length: PLINKO.length - 1 }, () => bit());
+  if (!Object.hasOwn(PLINKO, risk)) throw new GameError('Difficulté inconnue');
+  if (!Number.isInteger(rows) || rows < 8 || rows > 16) throw new GameError('Entre 8 et 16 rangées');
+  const path = Array.from({ length: rows }, () => bit());
   const slot = path.reduce((a, b) => a + b, 0);
-  return { stake: amount, path, slot, mult: PLINKO[slot], payout: Math.floor(amount * PLINKO[slot]) };
+  const mult = PLINKO[risk][rows][slot];
+  return { stake: amount, rows, risk, path, slot, mult, payout: Math.floor(amount * mult + 1e-6) };
 }
 
 /* ---------- Pile ou face (paie 1,96) ---------- */

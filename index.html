@@ -24,7 +24,7 @@
       <div class="count" id="bankroll" role="img"></div>
       <div class="track" id="track" role="img" aria-label="Progression vers le million"></div>
       <div class="marks"><span>100k</span><span>178k</span><span>316k</span><span>562k</span><span>1 000 000</span></div>
-      <p class="countdown">Remise à zéro dans <b id="timer">10:00</b></p>
+      <p class="countdown" hidden>Remise à zéro dans <b id="timer">10:00</b></p>
       <p id="status"></p>
     </div>
 
@@ -36,7 +36,7 @@
         <button class="tile" data-game="mines"><span>💣</span><div><b>Mines</b><small>Évite les bombes</small></div></button>
         <button class="tile" data-game="crash"><span>🚀</span><div><b>Crash</b><small>Sors avant l’explosion</small></div></button>
         <button class="tile" data-game="chicken"><span>🐔</span><div><b>Poulet</b><small>Traverse la route</small></div></button>
-        <button class="tile" data-game="plinko"><span>🔻</span><div><b>Plinko</b><small>Jusqu’à 33 fois la mise</small></div></button>
+        <button class="tile" data-game="plinko"><span>🔻</span><div><b>Plinko</b><small>Jusqu’à 1000 fois la mise</small></div></button>
         <button class="tile" data-game="coin"><span>🪙</span><div><b>Pile ou face</b><small>Presque le double</small></div></button>
         <button class="tile" data-game="keno"><span>🔢</span><div><b>Keno</b><small>Jusqu’à 1000 fois la mise</small></div></button>
         <button class="tile" data-game="hilo"><span>↕️</span><div><b>Hi-Lo</b><small>Plus haut ou plus bas</small></div></button>
@@ -113,6 +113,12 @@
     </div>
 
     <div class="game" id="game-plinko" hidden>
+      <div class="row">
+        <label for="p-risk">Difficulté</label>
+        <select id="p-risk"><option value="facile">Facile</option><option value="moyen" selected>Moyen</option><option value="difficile">Difficile</option></select>
+        <label for="p-rows">Rangées</label>
+        <select id="p-rows"></select>
+      </div>
       <canvas id="p-canvas" width="520" height="440"></canvas>
       <div class="result" id="p-result">Lâche une bille</div>
       <div class="row"><button class="primary" id="p-drop">Lâcher la bille</button></div>
@@ -241,7 +247,7 @@
 <dialog id="namebox">
   <form method="dialog">
     <h2>Ton pseudo</h2>
-    <p>Tu commences avec 100 000 jetons. Monte à 1 000 000 avant la remise à zéro, toutes les 10 minutes.</p>
+    <p>Tu commences avec 100 000 jetons. Monte à 1 000 000. Si tu perds tout, tu repars 10 minutes plus tard.</p>
     <input id="name-input" maxlength="16" required minlength="2" autocomplete="off">
     <button class="primary" value="ok">C'est parti</button>
   </form>

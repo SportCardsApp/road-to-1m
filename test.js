@@ -118,9 +118,14 @@ test('les robots complètent la table, jouent seuls et s’en vont avec le derni
 
 test('plinko, pile ou face, poulet : le retour reste sous 100 %', () => {
   const G2 = require('./games');
-  const comb = [1, 12, 66, 220, 495, 792, 924, 792, 495, 220, 66, 12, 1];
-  const rtp = G2.PLINKO.reduce((a, m, i) => a + m * comb[i], 0) / 4096;
-  assert.ok(rtp > 0.97 && rtp < 1, String(rtp));
+  const C = (n, k) => { let r = 1; for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i; return r; };
+  for (const [risk, boards] of Object.entries(G2.PLINKO)) for (let rows = 8; rows <= 16; rows++) {
+    assert.equal(boards[rows].length, rows + 1, risk + ' ' + rows);
+    const rtp = boards[rows].reduce((a, m, i) => a + m * C(rows, i), 0) / 2 ** rows;
+    assert.ok(rtp > 0.98 && rtp < 0.995, `${risk} ${rows} rangées : ${rtp}`);
+  }
+  assert.equal(G2.plinko(100, 16, 'difficile', 100, () => 0).payout, 100000);
+  assert.throws(() => G2.plinko(100, 17, 'moyen', 100), G2.GameError);
   assert.equal(G2.coinFlip(100, 'face', 100, () => 1).payout, 196);
   assert.equal(G2.coinFlip(100, 'pile', 100, () => 1).payout, 0);
   const p = { facile: 0.9, moyen: 0.8, difficile: 0.65 };

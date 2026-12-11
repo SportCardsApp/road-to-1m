@@ -24,7 +24,9 @@ Jackpot à 200 fois|200x jackpot
 Sors avant l’explosion|Cash out before the crash
 Poulet|Chicken
 Traverse la route|Cross the road
-Jusqu’à 33 fois la mise|Up to 33 times your bet
+Difficulté|Difficulty
+Rangées|Rows
+Entre 8 et 16 rangées|Between 8 and 16 rows
 Pile ou face|Coin flip
 Presque le double|Almost double
 Jusqu’à 1000 fois la mise|Up to 1000 times your bet
@@ -111,11 +113,11 @@ Personne n’a encore atteint le million. La première place est libre.|Nobody h
 Aucune mise aujourd’hui.|No bets yet.
 Jetons fictifs, sans aucune valeur. Rien à acheter, rien à gagner à part la gloire.|Play chips with no value. Nothing to buy, nothing to win but glory.
 Ton pseudo|Your name
-Tu commences avec 100 000 jetons. Monte à 1 000 000 avant la remise à zéro, toutes les 10 minutes.|You start with 100,000 chips. Reach 1,000,000 before the reset, every 10 minutes.
+Tu commences avec 100 000 jetons. Monte à 1 000 000. Si tu perds tout, tu repars 10 minutes plus tard.|You start with 100,000 chips. Reach 1,000,000. If you lose it all, you restart 10 minutes later.
 C'est parti|Let's go
 Nouvelle manche : 100 000 jetons|New round: 100,000 chips
-Million atteint. Ton nom est au hall of fame.|One million reached. Your name is in the hall of fame.
-Ruiné. Nouvelle bankroll à la remise à zéro.|Busted. New bankroll at the next reset.
+Million atteint. Ton nom est au hall of fame. Nouvelle partie après le compte à rebours.|One million reached. Your name is in the hall of fame. New game after the countdown.
+Tout perdu. Nouvelle bankroll après le compte à rebours.|Busted. New bankroll after the countdown.
 Mise rendue|Bet returned
 Pair|Even
 Impair|Odd

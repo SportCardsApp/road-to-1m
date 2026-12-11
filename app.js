@@ -57,7 +57,8 @@ function setMe(m) {
   // Nouvelle manche : on vide les parties en cours à l'écran.
   if (me && m.round !== me.round) { window.onRound?.(); toast('Nouvelle manche : 100 000 jetons'); }
   me = m;
-  resetAt = Date.now() + m.resetIn;
+  resetAt = m.resetIn === null ? 0 : Date.now() + m.resetIn;
+  showClock();
   $('#pseudo').textContent = m.name;
   roll($('#bankroll'), m.bankroll);
   roll($('#poker-chips'), m.poker);
@@ -67,17 +68,22 @@ function setMe(m) {
   if (m.won && !celebrated) chipRain();
   celebrated = m.won;
   const busy = m.active.mines || m.active.blackjack || m.active.crash;
-  $('#status').textContent = m.won ? 'Million atteint. Ton nom est au hall of fame.'
-    : m.bankroll === 0 && !busy ? 'Ruiné. Nouvelle bankroll à la remise à zéro.' : '';
+  $('#status').textContent = m.won ? 'Million atteint. Ton nom est au hall of fame. Nouvelle partie après le compte à rebours.'
+    : m.bankroll === 0 && !busy ? 'Tout perdu. Nouvelle bankroll après le compte à rebours.' : '';
 }
 
-setInterval(() => {
-  if (!me) return;
-  const s = Math.max(0, Math.floor((resetAt - Date.now()) / 1000));
+// Le compte à rebours n'apparaît que quand la partie est finie.
+function showClock() {
+  $('.countdown').hidden = $('#reset').hidden = !resetAt;
+  if (!resetAt) return;
+  const s = Math.max(0, Math.ceil((resetAt - Date.now()) / 1000));
   const clock = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   $('#reset').textContent = `Reset ${clock}`;
   $('#timer').textContent = clock;
-  if (s === 0) refresh();
+  return s;
+}
+setInterval(() => {
+  if (me && showClock() === 0) refresh();
 }, 1000);
 
 async function loadOnline() {
